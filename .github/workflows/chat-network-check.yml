@@ -1,0 +1,50 @@
+name: Read-only external connectivity check
+on:
+  push:
+    branches: ['diagnostics/chat-network-check']
+    paths: ['.github/workflows/chat-network-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check DNS, HTTPS and public certificates
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import socket, urllib.request, urllib.error, json, ssl
+          hosts = ['www.googleapis.com','github.com','example.com']
+          ok = True
+          for host in hosts:
+              try:
+                  addresses = sorted({r[4][0] for r in socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)})
+                  print('DNS',host,'OK',','.join(addresses),flush=True)
+              except OSError as e:
+                  ok = False
+                  print('DNS',host,'FAIL',e,flush=True)
+          urls = ['https://'+h for h in hosts]
+          urls.append('https://www.googleapis.com/robot/v1/metadata/x509/firebase-adminsdk-fbsvc%40nono-web-ishyun-20261020.iam.gserviceaccount.com')
+          for i,url in enumerate(urls):
+              try:
+                  with urllib.request.urlopen(url,timeout=20) as r:
+                      print('HTTPS',url,r.status,flush=True)
+                      if i==3:
+                          data=json.load(r)
+                          assert isinstance(data,dict) and len(data)>0
+                          for value in data.values():
+                              ssl.PEM_cert_to_DER_cert(value)
+                          print('X509 certificate count:',len(data),flush=True)
+              except urllib.error.HTTPError as e:
+                  print('HTTPS',url,e.code,flush=True)
+                  if not (i==0 and e.code==404):
+                      ok=False
+              except Exception as e:
+                  ok=False
+                  print('HTTPS',url,'FAIL',type(e).__name__,str(e),flush=True)
+          if not ok:
+              raise SystemExit(1)
+          print('PASS: DNS, HTTPS and certificate retrieval')
+          PY
