@@ -6,6 +6,7 @@ on:
       - 'puzzles/catalog.json'
       - 'puzzles/trial/**'
       - 'puzzles/sealed/**'
+      - 'puzzles/plain/**'
       - 'tools/seed-packed-answers.cjs'
       - 'tools/sealed-puzzle-codec.cjs'
       - 'tools/curated-vox-answers.cjs'

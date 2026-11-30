@@ -36,10 +36,25 @@ const existing=apply
    {encoding:'utf8',stdio:['ignore','pipe','pipe']}))
  : null;
 
-// A private answer can be committed only as an encrypted, opaque bundle.
- // The public catalog contains dimensions and hints but never the solution.
+// Explicitly authorized unencrypted sources are public in GitHub only, not bundled into dist.
+// Continue to support existing encrypted bundles.
 const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,'../puzzles/catalog.json'),'utf8'));
 const publicIds=new Map(catalog.puzzles.map(p=>[p.id,p]));
+const plainDir=path.join(__dirname,'../puzzles/plain');
+const plainFiles=fs.existsSync(plainDir)?fs.readdirSync(plainDir).filter(n=>n.endsWith('.json')).sort():[];
+for(const filename of plainFiles){
+ const source=JSON.parse(fs.readFileSync(path.join(plainDir,filename),'utf8'));
+ const p=publicIds.get(source.id);
+ if(filename!==source.id+'.json'||!p||p.kind!=='fixed'||p.origin!=='trial'||
+    p.answer?.deployment!=='pending-plain-auto-seed'||p.answer?.source!=='puzzles/plain/'+filename||
+    p.width!==source.width||p.height!==source.height)
+  throw Error('Plain answer missing matching public trial metadata: '+filename);
+ if(specs.some(x=>x.id===source.id))throw Error('Duplicate plain answer id: '+source.id);
+ specs.push({id:source.id,width:source.width,height:source.height,mask:source.mask,rows:p.rows,cols:p.cols});
+}
+for(const p of catalog.puzzles.filter(x=>x.answer?.deployment==='pending-plain-auto-seed')){
+ if(!plainFiles.includes(p.id+'.json'))throw Error('Missing unencrypted answer: '+p.id);
+}
 const sealedDir=path.join(__dirname,'../puzzles/sealed');
 const files=fs.existsSync(sealedDir)?fs.readdirSync(sealedDir).filter(n=>n.endsWith('.json')).sort():[];
 let sealedSpecs=0;

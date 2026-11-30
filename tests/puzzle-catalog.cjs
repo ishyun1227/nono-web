@@ -12,16 +12,25 @@ const {curatedVoxAnswers}=require('../tools/curated-vox-answers.cjs');
 const {curatedPlaytestAnswers}=require('../tools/curated-playtest-answers.cjs');
 assert.equal(catalog.schemaVersion,1);
 assert(catalog.puzzles.length>=12,'Existing twelve puzzle entries must remain present');
-assert.equal(new Set(catalog.puzzles.map(p=>p.id)).size,12);
+assert.equal(new Set(catalog.puzzles.map(p=>p.id)).size,catalog.puzzles.length);
 const expectedIds=['heart5','cat10','rocket10','vox_crabino_front','vox_crabino_side','vox_crabino_top',
  'trial_rabbit_53x73','trial_samurai_72x72','winter-snowman-trial-v1',
  'size-test-50','size-test-75','size-test-100'];
 assert.deepEqual(catalog.puzzles.slice(0,12).map(p=>p.id),expectedIds,'Existing puzzle IDs or order modified');
 for(const entry of catalog.puzzles.slice(12)){
  assert.equal(entry.kind,'fixed');assert.equal(entry.origin,'trial');
- assert.equal(entry.answer.deployment,'pending-auto-seed');
- assert(fs.existsSync(path.join(root,'puzzles/trial',entry.id+'.json')),'Missing public trial data '+entry.id);
- assert(fs.existsSync(path.join(root,'puzzles/sealed',entry.id+'.json')),'Missing encrypted private answer '+entry.id);
+ assert(['pending-auto-seed','pending-plain-auto-seed'].includes(entry.answer.deployment));
+ const source=JSON.parse(fs.readFileSync(path.join(root,'puzzles/trial',entry.id+'.json'),'utf8'));
+ assert.deepEqual(source.rows,entry.rows);assert.deepEqual(source.cols,entry.cols);
+ assert(!('mask' in source)&&!('packed' in source));
+ if(entry.answer.deployment==='pending-auto-seed'){
+  assert(fs.existsSync(path.join(root,'puzzles/sealed',entry.id+'.json')),'Missing encrypted answer '+entry.id);
+ }else{
+  assert.equal(entry.answer.source,'puzzles/plain/'+entry.id+'.json');
+  const plain=JSON.parse(fs.readFileSync(path.join(root,entry.answer.source),'utf8'));
+  assert.equal(plain.id,entry.id);assert.equal(plain.width,entry.width);assert.equal(plain.height,entry.height);
+  bits.validateAnswer(plain.mask,entry.width,entry.height,entry.rows,entry.cols);
+ }
 }
 const lookup=new Map(catalog.puzzles.map(p=>[p.id,p]));
 const checks=['subjectRecognition','visualQuality','smallDetailsAndSpikes','outerZeroBorder',
@@ -84,12 +93,12 @@ assert.deepEqual(trial.rows,snow.rows);assert.deepEqual(trial.cols,snow.cols);
 assert.equal(trial.width,snow.width);assert.equal(trial.height,snow.height);
 assert.equal(trial.answer.deployment,'private-answer-not-available');
 // The three trials use the main puzzle runtime, not a separate simplified player.
-const trialIds=['trial_rabbit_53x73','trial_samurai_72x72','winter-snowman-trial-v1'];
+const trialIds=catalog.puzzles.filter(p=>p.origin==='trial'&&p.kind==='fixed').map(p=>p.id);
 const dist=path.join(root,'dist'),builtHome=fs.readFileSync(path.join(dist,'index.html'),'utf8');
 const script=fs.readFileSync(path.join(dist,'puzzles-public-catalog.js'),'utf8');
 const ctx={window:{}};vm.runInNewContext(script,ctx);
 const published=ctx.window.NONO_PUBLIC_PUZZLES;
-assert.deepEqual(Array.from(published,p=>p.id),expectedIds.slice(0,9));
+assert.deepEqual(Array.from(published,p=>p.id),[...expectedIds.slice(0,9),...catalog.puzzles.slice(12).map(p=>p.id)]);
 assert.deepEqual(Array.from(ctx.window.NONO_DYNAMIC_PUZZLE_DEFS,p=>p.size),[50,75,100]);
 for(const id of trialIds){
  const item=lookup.get(id),entry=published.find(p=>p.id===id);
@@ -112,4 +121,4 @@ const catalogHash=require('node:crypto').createHash('sha256').update(script).dig
 assert(builtHome.includes('<script src="./puzzles-public-catalog.js?v='+catalogHash+'"></script>'),
  'Published catalog URL must match its content hash');
 assert(!/privateAnswersPacked|\\bb64\\b|\\bmask\\b/.test(script),'Public clues must not embed answer bits');
-console.log('PASS canonical 12-puzzle catalog, all 12 in existing main runtime, no standalone players, protected answers');
+console.log('PASS canonical '+catalog.puzzles.length+'-puzzle catalog, existing main runtime, no standalone players, verified answers');

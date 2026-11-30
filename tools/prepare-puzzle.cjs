@@ -11,7 +11,7 @@ function prepare(source){
  const {id,name,width,height,mask,rows,cols}=source;
  if(typeof id!=='string'||!/^[a-z][a-z0-9_-]{2,78}$/.test(id))throw Error('Invalid puzzle ID');
  if(typeof name!=='string'||!name.trim()||name.length>90||/[<>]/.test(name))throw Error('Invalid puzzle title');
- if(!['쉬움','보통','어려움','매우 어려움'].includes(source.difficulty))throw Error('Difficulty must be declared');
+ if(!['쉬움','보통','어려움','매우 어려움','전문가'].includes(source.difficulty))throw Error('Difficulty must be declared');
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width*height>16384)throw Error('Invalid width or height');
  if(!Array.isArray(rows)||!Array.isArray(cols)||rows.length!==height||cols.length!==width)throw Error('Missing row/column clues');
  if(typeof mask!=='string'||mask.length!==width*height||!/^[01]+$/.test(mask))throw Error('Missing or invalid source mask');
