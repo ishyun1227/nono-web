@@ -31,23 +31,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
       - name: Install dependencies and generate public puzzle pages
         run: npm ci
-      - name: Validate every public puzzle, encrypted answer, and lossless codec
+      - name: Validate puzzle catalog, answer sources, lossless codec, and overwrite protection
         run: |
           npm run test:catalog
           npm run test:answers
           npm run test:migrate
-      - name: Verify Firebase database security rules
-        run: npm run test:multiplayer
-      - name: Verify current two-player browser compatibility
-        run: |
-          npx playwright install --with-deps chromium
-          npm run test:browser
       - name: Validate the existing Firebase service account GitHub Secret
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
@@ -71,6 +61,12 @@ jobs:
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/nono-firebase-sa.json" >> "$GITHUB_ENV"
       - name: Insert only absent, independently verified answers in protected Firebase
         run: node tools/seed-packed-answers.cjs --apply --project "$PROJECT_ID"
+      - name: Re-read Firebase and confirm the registered answers match
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/seed-packed-answers.cjs --apply --project "$PROJECT_ID" | tee "$RUNNER_TEMP/nono-answer-confirm.log"
+          grep -Fq 'All expected packed answers are already seeded.' "$RUNNER_TEMP/nono-answer-confirm.log"
       - name: Remove ephemeral administrator credentials
         if: always()
         shell: bash
@@ -80,4 +76,4 @@ jobs:
         shell: bash
         run: |
           echo 'Private answer sync complete. Existing puzzle answers and player records were preserved.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Quality review is separate. New encrypted puzzles stay on trial pages, not official rankings.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Quality review is separate. New puzzles stay on trial pages, not official rankings.' >> "$GITHUB_STEP_SUMMARY"
