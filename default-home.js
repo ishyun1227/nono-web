@@ -101,14 +101,9 @@ function renderChoices(){
 }
 function screen(){
   if(!on())return;
-  const mode=activeMode();
-  if(!availablePuzzles(selectedSize,selectedDifficulty).length){
-    const first=puzzleCatalog().find(p=>p.size<30||p.generated||mode==='practice');
-    if(first){selectedSize=first.size;selectedDifficulty=difficultyOf(first);setNativePuzzle(first.id);}
-  }
-  nativeStart.textContent=mode==='record'?'기록 도전 →':'퍼즐 시작 →';
-  const heading=$('setup-heading');
-  if(heading&&heading.textContent!==MODE_NAMES[mode])heading.textContent=MODE_NAMES[mode];
+  // This legacy surface is hidden by apple-home.css. It may reflect the
+  // canonical selector, but must never select a fallback on a delayed render.
+  syncPuzzleFromSelection();
   renderChoices();
 }
 $('nono-quick-size').addEventListener('change',event=>{
@@ -143,9 +138,7 @@ if(title){
   new MutationObserver(hideAnswer).observe($('board-status'),{childList:true,characterData:true,subtree:true});
 }
 new MutationObserver(()=>{
-  if(on()){syncPuzzleFromSelection();screen();}
-  else nativeStart.textContent='게임 시작 →';
+  if(on())screen();
 }).observe(document.body,{attributes:true,attributeFilter:['data-nono-theme']});
-if(on()&&picker.value==='heart5')setNativePuzzle('cat10');
 syncPuzzleFromSelection();screen();
 })();

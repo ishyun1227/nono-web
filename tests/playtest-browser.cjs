@@ -3,6 +3,7 @@
  */
 const {chromium}=require('playwright'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'puzzle-transition.cjs')],{stdio:'inherit'});
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try{
@@ -26,6 +27,45 @@ const {pathToFileURL}=require('node:url');
    if(actual.cells!==w*h||actual.rows!==h||actual.cols!==w||!actual.mainSettings)
     throw Error('Existing board dimensions/settings incorrect: '+id+' '+JSON.stringify(actual));
   };
+  // Switching from a 10×10 to the rectangular whale must not rely on reload.
+  // Also exercise a delayed hidden picker event while the whale is active.
+  await open('cat10',10,10);
+  await page.evaluate(()=>paint(0,'1',false));
+  await page.evaluate(()=>leaveGame());
+  await open('whale-20261204-33x22',33,22);
+  await page.evaluate(()=>{
+   paint(0,'2',false);
+   const picker=document.getElementById('puzzle');
+   picker.value='cat10';picker.dispatchEvent(new Event('change',{bubbles:true}));
+   window.dispatchEvent(new Event('nono:reward-policy-ready'));
+  });
+  const active=await page.evaluate(()=>({id:puzzle.id,n:board.length,first:board[0],
+   cells:document.querySelectorAll('#board .cells .cell').length}));
+  if(active.id!=='whale-20261204-33x22'||active.n!==726||active.cells!==726||active.first!=='2')
+   throw Error('Delayed home selection corrupted the active whale: '+JSON.stringify(active));
+  await page.evaluate(()=>leaveGame());
+  // A pagehide while browsing must never overwrite cat10 with whale's board.
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+  const saved=await page.evaluate(()=>['cat10','whale-20261204-33x22'].map(id=>{
+   const raw=JSON.parse(localStorage.getItem('nono-web-puzzle-v1:'+id));
+   return [raw.board.length,raw.board[0]];
+  }));
+  if(JSON.stringify(saved)!==JSON.stringify([[100,'1'],[726,'2']]))
+   throw Error('Puzzle progress was written under the wrong ID: '+JSON.stringify(saved));
+  await page.evaluate(()=>{setMode('race');setMode('practice');});
+  await page.locator('.nono-resume-card[data-nono-resume-width="33"] .nono-resume-continue').click();
+  const resumed=await page.evaluate(()=>({id:puzzle.id,n:board.length,first:board[0]}));
+  if(resumed.id!=='whale-20261204-33x22'||resumed.n!==726||resumed.first!=='2')
+   throw Error('Whale resume opened a different puzzle: '+JSON.stringify(resumed));
+  // Exact ID lookup at game launch even if a change event was missed.
+  await page.evaluate(()=>leaveGame());
+  await page.evaluate(async()=>{
+   document.getElementById('puzzle').value='rocket10';
+   await startAlone();
+  });
+  if(await page.evaluate(()=>puzzle.id)!=='rocket10')throw Error('Launch used a stale ID');
+  await page.evaluate(()=>leaveGame());
+  console.log('PASS same-tab cat/whale/rocket transitions, delayed selection, separate saves and exact resume ID');
   await open('trial_rabbit_53x73',53,73);
   await page.evaluate(()=>paint(0,'1',false));
   if(!await page.locator('#board .cells .cell').first().evaluate(el=>el.classList.contains('filled')))

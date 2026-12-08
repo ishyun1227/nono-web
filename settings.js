@@ -171,7 +171,7 @@ function restoredHistory(data,kind){
  return result;
 }
 function saveBoard(){
- if(mode!=='practice'||roomCode||!board||!puzzle||puzzle.sizeTest)return;
+ if(mode!=='practice'||roomCode||!gameIsOpen()||!board||!puzzle||puzzle.sizeTest||board.length!==puzzle.size*(puzzle.height||puzzle.size))return;
  const data={board:board.join(''),startedAt,finishedAt,selected,changes,
   historyFormat:HISTORY_FORMAT,manual:manualClues[puzzle.id]||{},savedAt:Date.now()};
  // Preserve the latest actions first if browser storage becomes full.
@@ -2078,7 +2078,7 @@ const oldFinish=finishLocal;finishLocal=function(){oldFinish();saveBoard();playS
 document.addEventListener('keydown',keyDown,true);document.addEventListener('keyup',endKeyboard,true);
 window.addEventListener('blur',releaseMove);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseMove()});
-document.addEventListener('click',e=>{if(e.target.closest('#restart')){e.preventDefault();e.stopImmediatePropagation();if(roomCode)return;if(!confirm('퍼즐을 초기화할까요? 현재 진행 상황이 지워집니다.'))return;if(mode==='practice'){dropSave();delete manualClues[puzzle.id];}startAlone().then(saveBoard).catch(firebaseError);}},true);
+document.addEventListener('click',e=>{if(e.target.closest('#restart')){e.preventDefault();e.stopImmediatePropagation();if(roomCode)return;if(!confirm('퍼즐을 초기화할까요? 현재 진행 상황이 지워집니다.'))return;if(mode==='practice'){dropSave();delete manualClues[puzzle.id];}startAlone(puzzle.id).then(saveBoard).catch(firebaseError);}},true);
 document.addEventListener('click',e=>{if(e.target.closest('#leave-game')){e.preventDefault();e.stopImmediatePropagation();if(!confirm('로비로 나갈까요? 진행 상황은 자동 저장됩니다.'))return;leaveGame()}},true);
 
 

@@ -146,7 +146,7 @@ function optionButton(value,selected,click,kind,index){
 function changeView(next){
   if(next==='random'&&mode()==='record')return;
   state.view=next;
-  render();
+  render(next==='select');
 }
 selectTab.addEventListener('click',()=>changeView('select'));
 randomTab.addEventListener('click',()=>changeView('random'));
@@ -186,13 +186,15 @@ function fixThemeNavigation(){
     restoreRoomControls();
   }
 }
-function render(){
+function render(autoSelect=false){
   fixThemeNavigation();
-  if(!neon())return;
+  if(!neon()||gameIsOpen()||startingAlone||busyRoom||busyMatch)return;
+  const modeChanged=state.lastMode!==mode();
   const joining=renderRoomIntent();
   const m=mode();
   const heading=$('setup-heading'),description=$('setup-description');
   const titles={practice:'새 퍼즐',race:'대결',coop:'협동',record:'기록 도전'};
+  start.textContent=m==='record'?'기록 도전 →':'퍼즐 시작 →';
   if(heading&&heading.textContent!==titles[m])heading.textContent=titles[m];
   if(description)description.textContent='';
   if(joining)return;
@@ -209,10 +211,10 @@ function render(){
   sizeOptions.replaceChildren();
   levelOptions.replaceChildren();
   sizeGroups.forEach((group,i)=>{
-    sizeOptions.append(optionButton(group.name,state.group===i,()=>{state.group=i;render();},'size',i));
+    sizeOptions.append(optionButton(group.name,state.group===i,()=>{state.group=i;render(true);},'size',i));
   });
   difficulties.forEach((difficulty,i)=>{
-    levelOptions.append(optionButton(difficulty,state.level===difficulty,()=>{state.level=difficulty;render();},'level',i));
+    levelOptions.append(optionButton(difficulty,state.level===difficulty,()=>{state.level=difficulty;render(true);},'level',i));
   });
   const group=sizeGroups[state.group];
   const points=previewPoints(group,state.level);
@@ -222,7 +224,8 @@ function render(){
   randomSlot.replaceChildren();
   const choices=allowed.filter(eligible);
   const chosen=choices.find(p=>p.id===picker.value);
-  if(!chosen&&choices.length)selectPuzzle(choices[0]);
+  // Only an intentional filter/mode change may pick a different candidate.
+  if(!chosen&&choices.length&&(autoSelect||modeChanged))selectPuzzle(choices[0]);
   puzzleRow.replaceChildren();
   choices.forEach((p,i)=>{
     const number=String(i+1).padStart(2,'0');
@@ -265,8 +268,8 @@ function render(){
           picker.append(option);
         }
         selectPuzzle(selected);render();
-        if(requestedMode==='practice')await startAlone();
-        else await createRoom({requireUnseen:true});
+        if(requestedMode==='practice')await startAlone(selected.id);
+        else await createRoom({requireUnseen:true,puzzleId:selected.id});
       }catch(error){
         console.error('랜덤 퍼즐 배정 실패',error);
         toast(error?.message||'퍼즐을 생성하지 못했어요.');
@@ -282,10 +285,11 @@ function render(){
     msg.textContent=mode()!=='record'?'이 조건의 등록된 퍼즐이 없습니다. 랜덤 생성 탭에서 새 퍼즐을 만들 수 있어요.':'이 조건의 퍼즐은 아직 준비 중이에요.';
     puzzleRow.append(msg);
   }
-  start.disabled=choices.length===0;
+  const validSelection=choices.some(p=>p.id===picker.value)||(m==='practice'&&!!selectedHomePuzzle()?.sizeTest);
+  start.disabled=!validSelection;
   if(m==='race'||m==='coop'){
-    if(createRoomButton)createRoomButton.disabled=choices.length===0;
-    matchSlot.hidden=state.view!=='select'||choices.length===0;
+    if(createRoomButton)createRoomButton.disabled=!validSelection;
+    matchSlot.hidden=state.view!=='select'||!validSelection;
   }
 }
 function adoptExternalPuzzle(){
@@ -299,6 +303,7 @@ function adoptExternalPuzzle(){
   render();
 }
 picker.addEventListener('change',adoptExternalPuzzle);
+window.addEventListener('nono:game-left',()=>{if(neon()){adoptExternalPuzzle();render();}});
 window.addEventListener('nono:reward-policy-ready',()=>{if(neon())render();});
 document.querySelectorAll('.mode-card[data-mode]').forEach(b=>{
   b.addEventListener('click',()=>queueMicrotask(render));
@@ -376,6 +381,9 @@ if(!observeResume()){
   const observer=new MutationObserver(()=>{if(observeResume())observer.disconnect();});
   observer.observe(document.body,{subtree:true,childList:true});
 }
+// Preserve the existing 10×10 default without the hidden legacy launcher
+// being an independent owner of the puzzle selection.
+if(neon()&&picker.value==='heart5')selectPuzzle(catalog().find(p=>p.id==='cat10'));
 const first=catalog().find(p=>p.id===picker.value);
 if(first){
   state.group=Math.max(0,sizeGroups.findIndex(g=>first.size>=g.min&&first.size<=g.max));
