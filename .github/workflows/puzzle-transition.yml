@@ -1,0 +1,34 @@
+name: Puzzle transition and autosave
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'settings.js'
+      - 'apple-home.js'
+      - 'default-home.js'
+      - 'tests/puzzle-transition*.cjs'
+      - '.github/workflows/puzzle-transition.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'settings.js'
+      - 'apple-home.js'
+      - 'default-home.js'
+      - 'tests/puzzle-transition*.cjs'
+      - '.github/workflows/puzzle-transition.yml'
+  workflow_dispatch:
+jobs:
+  puzzle-transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/puzzle-transition.cjs
+      - run: node tests/puzzle-transition-browser.cjs
