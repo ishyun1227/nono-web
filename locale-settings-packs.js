@@ -4,6 +4,8 @@
 (()=>{'use strict';
 const ids=['zh-CN','zh-TW','es','pt-BR','fr','de','id','vi','th'];
 const rows=[
+['키보드 힌트 위치 자동 전환','键盘自动切换提示位置','鍵盤自動切換提示位置','Cambiar pistas de lado (teclado)','Alternar lado das dicas (teclado)','Déplacer les indices (clavier)','Hinweise automatisch verschieben (Tastatur)','Pindah posisi petunjuk (keyboard)','Tự đổi vị trí gợi ý (bàn phím)','สลับตำแหน่งคำใบ้อัตโนมัติ (คีย์บอร์ด)'],
+['키보드 굵은 구분선 기준 자동 전환','键盘自动反转粗线计数起点','鍵盤自動反轉粗線計數起點','Invertir origen de separadores (teclado)','Inverter origem dos separadores (teclado)','Inverser le départ des séparateurs (clavier)','Ursprung der Rastertrennlinien umkehren (Tastatur)','Balik asal garis tebal (keyboard)','Đảo mốc đường kẻ đậm (bàn phím)','สลับจุดเริ่มนับเส้นแบ่งหนา (คีย์บอร์ด)'],
 ['셀 이동키','移动按键','移動按鍵','Teclas de movimiento','Teclas de movimento','Touches de déplacement','Bewegungstasten','Tombol gerak','Phím di chuyển','ปุ่มเคลื่อนที่'],
 ['빠른 셀 이동','快速移动','快速移動','Movimiento rápido','Movimento rápido','Déplacement rapide','Schnell bewegen','Gerak cepat','Di chuyển nhanh','เคลื่อนที่เร็ว'],
 ['셀 반복 속도','连续移动速度','連續移動速度','Velocidad de repetición','Velocidade de repetição','Vitesse de répétition','Wiederholrate','Kecepatan pengulangan','Tốc độ lặp','ความเร็วการเลื่อนซ้ำ'],

@@ -874,4 +874,5 @@ const {pathToFileURL}=require('node:url');
   if(errors.length)throw Error('Main-player errors: '+errors.join(' | '));
   console.log('PLAYTEST_PASS: original editor; rabbit 53x73, samurai 72x72, paint, undo, redo, resume and switch');
  }finally{await browser.close();}
+ await require('./keyboard-edge-layout.cjs')();
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -6,7 +6,7 @@ const device=/Mobi|Android|iPad/i.test(navigator.userAgent)?'touch':'desktop';
 const defaults={move:'arrows',quick:'Shift',altClueQuickFade:true,repeat:'normal',repeatWait:'normal',wrap:true,
  rowHighlight:true,pointerFollow:true,hintHud:true,dragHud:true,filledRunCount:false,filledRunThreshold:10,autoHintFade:true,completeLines:true,
  undoButtons:true,guide:'start',progress:'both',lastInput:'always',color:'#77d5fb',
- gridWidth:'normal',majorStrength:'normal',majorEvery:'5',bothClues:false,showTimer:false,lineNumbers:true,lineInterval:5,pinnedClues:false,minimap:false,
+ gridWidth:'normal',majorStrength:'normal',majorEvery:'5',keyboardClueFlip:true,keyboardMajorFlip:true,bothClues:false,showTimer:false,lineNumbers:true,lineInterval:5,pinnedClues:false,minimap:false,
  overviewSize:'normal',overviewPosition:'center',overviewInfo:'percent',
  errorMode:'manual',errorDelay:10,errorStages:false,errorExact:false,errorStrength:'normal',
  dragPolicy:'skip',hintLine:true,hintExplanation:true,hintCell:false,
@@ -51,6 +51,8 @@ const schema=[
  ['gridWidth','일반 격자선 두께','choice',['thin:얇게','normal:기본','thick:두껍게'],'1칸 단위 선 두께'],
  ['majorStrength','굵은 구분선 강조','choice',['weak:약하게','normal:기본','strong:강하게'],'구분선 강조 세기'],
  ['majorEvery','굵은 구분선 간격','choice',['5','10','15','20','25'],'몇 칸마다 굵은 선을 표시할지 선택'],
+ ['keyboardClueFlip','키보드 힌트 위치 자동 전환','bool',null,'키보드로 오른쪽 또는 아래쪽 1/3에 진입하면 해당 힌트를 가까운 가장자리로 옮깁니다. 양쪽 표시가 켜져 있으면 양쪽을 유지합니다.'],
+ ['keyboardMajorFlip','키보드 굵은 구분선 기준 자동 전환','bool',null,'키보드로 오른쪽 또는 아래쪽 1/3에 진입하면 해당 방향의 굵은 선을 끝에서부터 설정한 간격으로 셉니다.'],
  ['bothClues','힌트 숫자 양쪽 표시','bool',null,'왼쪽/위쪽 숫자를 오른쪽/아래쪽에도 표시'],
  ['showTimer','진행 시간 표시','bool',null,'기본은 숨김. 기록 계산은 계속하고 게임 화면의 시계만 표시하거나 감춥니다.'],
  ['lineNumbers','줄 번호 표시','bool',null,'보드의 행/열 번호 표시'],
@@ -90,6 +92,9 @@ let prefs=Object.assign({},defaults,profiles[device]||{});
 for(const key of ['quality','shadow','highlightQuality','lod','autoQuality','autoThreshold'])delete prefs[key];
 const manualClues={};let overviewOpen=false,hintMode=false,altClueSelection=null,hintIndex=0,hintAxis='row',hintNumber=0,hintStage=0,lastInput=-1,lastInputTime=0,errorAt=0,errorFor='',dragStart=null,dragAxis='',dragBaseline=0,keyboardDrag=null,dragCount=0,autofollow=false,autoTimer=null,overviewZoom=1,helpTarget=-1,helpLine=null,settingsOpen=false;
 let fastDrag=null;
+// Only real keyboard navigation enables adaptive edge layout; touch/gamepad
+// synthesize key events or use NONO_TOUCH_CURSOR and retain the normal layout.
+let keyboardEdgeActive=false,moveFromKeyboard=false;
 let soundContext=null,toolAction='1',cellZoom=41,hudEdit=false,hudSelected='hints';
 function E(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e;}
 function persist(){profiles[device]=Object.assign({},prefs);try{localStorage.setItem(KEY,JSON.stringify(profiles))}catch{}}
@@ -474,6 +479,26 @@ body.nono-fit-playing #board.nono-board-fit.nono-both{
  grid-template-columns:var(--nono-fit-row-width) var(--nono-fit-grid-width) var(--nono-fit-row-width)!important;
  grid-template-rows:var(--nono-fit-col-height) var(--nono-fit-grid-height) var(--nono-fit-col-height)!important
 }
+/* Swap grid tracks, not just the labels: the entire clue+cell footprint stays
+   the same, so a fitted board never grows or clips when a rail moves. */
+#board.nono-board-fit.nono-clues-right,
+body.nono-fit-playing #board.nono-board-fit.nono-clues-right{
+ grid-template-columns:var(--nono-fit-grid-width) var(--nono-fit-row-width)!important
+}
+#board.nono-board-fit.nono-clues-bottom,
+body.nono-fit-playing #board.nono-board-fit.nono-clues-bottom{
+ grid-template-rows:var(--nono-fit-grid-height) var(--nono-fit-col-height)!important
+}
+#board:is(.nono-clues-right,.nono-clues-bottom)>.corner{grid-area:var(--nono-corner-row,1) / var(--nono-corner-col,1)}
+#board:is(.nono-clues-right,.nono-clues-bottom)>.row-clues{grid-area:var(--nono-cell-row,2) / var(--nono-corner-col,1)}
+#board:is(.nono-clues-right,.nono-clues-bottom)>.col-clues{grid-area:var(--nono-corner-row,1) / var(--nono-cell-col,2)}
+#board:is(.nono-clues-right,.nono-clues-bottom)>.cells{grid-area:var(--nono-cell-row,2) / var(--nono-cell-col,2)}
+#board.nono-clues-right{--nono-corner-col:2;--nono-cell-col:1}
+#board.nono-clues-bottom{--nono-corner-row:2;--nono-cell-row:1}
+#board.nono-clues-right>.row-clues,#board.nono-clues-right>.corner{border-left:2px solid var(--theme-grid,#6074ae);border-right:0}
+#board.nono-clues-bottom>.col-clues,#board.nono-clues-bottom>.corner{border-top:2px solid var(--theme-grid,#6074ae);border-bottom:0}
+#board.nono-clues-right>.row-clues .row-clue{justify-content:flex-start}
+#board.nono-clues-bottom>.col-clues .col-clue{justify-content:flex-start}
 #board.nono-board-fit .row-clues{
  height:var(--nono-fit-grid-height)!important;align-self:start;
  grid-template-rows:repeat(var(--nono-fit-height),var(--cell-size))!important
@@ -1004,6 +1029,23 @@ function guideIllustration(key,enabled){
  const sound=/^sound|Volume$|volume$|^feedback/.test(key);
  const accent=enabled?'#aeb2ff':'#566784';
  const base='<rect width="175" height="100" rx="10" fill="#101c33"/>';
+ if(key==='keyboardClueFlip'||key==='keyboardMajorFlip'){
+  // Use seven columns and seven rows so the 5-cell boundaries visibly differ
+  // when counted from the opposite end. The cursor remains in the same cell.
+  const flipClue=enabled&&key==='keyboardClueFlip',flipLine=enabled&&key==='keyboardMajorFlip';
+  const x=flipClue?32:45,y=flipClue?9:22,step=9;
+  let art='';
+  for(let r=0;r<7;r++)for(let c=0;c<7;c++){
+   art+='<rect x="'+(x+c*step)+'" y="'+(y+r*step)+'" width="9" height="9" fill="'+(r===5&&c===5?'#b5a2f3':'#1a2d48')+'" stroke="#526786" stroke-width=".6"/>';
+  }
+  const line=(flipLine?2:5)*step;
+  art+='<path d="M'+(x+line)+' '+y+'v63M'+x+' '+(y+line)+'h63" stroke="#e3e4ff" stroke-width="2"/>';
+  for(let i=0;i<7;i++){
+   art+='<text x="'+(flipClue?x+73:x-10)+'" y="'+(y+i*step+7)+'" text-anchor="middle" font-size="7" fill="#c8b5ff">'+(i%3+1)+'</text>';
+   art+='<text x="'+(x+i*step+4.5)+'" y="'+(flipClue?y+73:y-5)+'" text-anchor="middle" font-size="7" fill="#c8b5ff">'+(i%3+1)+'</text>';
+  }
+  return '<svg viewBox="0 0 175 100" role="img">'+base+art+'</svg>';
+ }
  if(sound){
   const opacity=enabled?'1':'.24';
   let bars='';
@@ -1149,7 +1191,44 @@ function hintsForLine(axis,i){return axis==='row'?puzzle.rows[i]:puzzle.cols[i]}
 function lineValues(axis,i){const n=puzzle.size,len=axis==='row'?n:(puzzle.height||n);return Array.from({length:len},(_,j)=>axis==='row'?board[i*n+j]:board[j*n+i]);}
 function lineSolved(axis,i){const bits=lineValues(axis,i);return lineHints(bits.map(v=>v==='1'?1:0)).join(',')===hintsForLine(axis,i).join(',')}
 function canFade(axis,i,j){const values=lineValues(axis,i),clues=hintsForLine(axis,i);let segments=[],start=-1;for(let k=0;k<=values.length;k++){if(values[k]==='1'&&start<0)start=k;if(values[k]!=='1'&&start>=0){segments.push({start,len:k-start,end:k-1});start=-1}}const segment=segments[j];if(!segment||segment.len!==clues[j])return false;if(segment.start>0&&values[segment.start-1]!=='2')return false;if(segment.end<values.length-1&&values[segment.end+1]!=='2')return false;for(let k=0;k<segment.start;k++)if(values[k]==='0')return false;return segments.slice(0,j).every((seg,k)=>seg.len===clues[k]);}
-function updateBoard(){if($('game').classList.contains('hidden'))return;const n=puzzle.size,h=puzzle.height||n,cells=$('board').querySelectorAll('.cell'),hi=String(prefs.majorEvery);$('board').style.setProperty('--nono-accent',prefs.color);$('board').style.setProperty('--nono-major',prefs.majorStrength==='strong'?'4px':prefs.majorStrength==='weak'?'2px':'3px');$('board').classList.toggle('nono-thin',prefs.gridWidth==='thin');$('board').classList.toggle('nono-thick',prefs.gridWidth==='thick');let ratio=board.filter(x=>x==='1').length,black=totalBlack(puzzle),progress=Math.min(100,Math.round(ratio/Math.max(1,black)*100));let hud= prefs.progress==='off'?'':prefs.progress==='percent'?progress+'%':prefs.progress==='cells'?ratio+'/'+black:progress+'% · '+ratio+'/'+black;
+function keyboardEdgeState(){
+ const n=puzzle.size,h=puzzle.height||n;
+ // Use the cursor's cell midpoint; the right/bottom third starts at 2/3.
+ const right=keyboardEdgeActive&&(selected%n+.5)*3>=n*2;
+ const bottom=keyboardEdgeActive&&(Math.floor(selected/n)+.5)*3>=h*2;
+ return {hintRight:right&&prefs.keyboardClueFlip&&!prefs.bothClues,
+  hintBottom:bottom&&prefs.keyboardClueFlip&&!prefs.bothClues,
+  majorRight:right&&prefs.keyboardMajorFlip,majorBottom:bottom&&prefs.keyboardMajorFlip};
+}
+function majorBoundary(index,length,reverse,interval){
+ return index<length-1&&(reverse?length-index-1:index+1)%interval===0;
+}
+function syncKeyboardEdges(refreshLines=true){
+ const grid=$('board');
+ if(!grid||!puzzle||$('game').classList.contains('hidden'))return;
+ const state=keyboardEdgeState();
+ const layoutChanged=grid.classList.contains('nono-clues-right')!==state.hintRight||
+  grid.classList.contains('nono-clues-bottom')!==state.hintBottom;
+ const linesChanged=grid.classList.contains('nono-major-right')!==state.majorRight||
+  grid.classList.contains('nono-major-bottom')!==state.majorBottom;
+ grid.classList.toggle('nono-clues-right',!!state.hintRight);
+ grid.classList.toggle('nono-clues-bottom',!!state.hintBottom);
+ grid.classList.toggle('nono-major-right',!!state.majorRight);
+ grid.classList.toggle('nono-major-bottom',!!state.majorBottom);
+ if(refreshLines&&linesChanged){
+  const n=puzzle.size,h=puzzle.height||n,interval=Number(prefs.majorEvery)||5;
+  grid.querySelectorAll('.cells>.cell').forEach((cell,i)=>{
+   cell.classList.toggle('nono-lines-bold',majorBoundary(i%n,n,state.majorRight,interval));
+   cell.classList.toggle('nono-lines-bottom',majorBoundary(Math.floor(i/n),h,state.majorBottom,interval));
+  });
+ }
+ if(layoutChanged)scheduleFrozenClues();
+}
+function setKeyboardEdgeInput(active){
+ keyboardEdgeActive=active;
+ syncKeyboardEdges();
+}
+function updateBoard(){if($('game').classList.contains('hidden'))return;const n=puzzle.size,h=puzzle.height||n,cells=$('board').querySelectorAll('.cell'),hi=Number(prefs.majorEvery)||5,edge=keyboardEdgeState();syncKeyboardEdges(false);$('board').style.setProperty('--nono-accent',prefs.color);$('board').style.setProperty('--nono-major',prefs.majorStrength==='strong'?'4px':prefs.majorStrength==='weak'?'2px':'3px');$('board').classList.toggle('nono-thin',prefs.gridWidth==='thin');$('board').classList.toggle('nono-thick',prefs.gridWidth==='thick');let ratio=board.filter(x=>x==='1').length,black=totalBlack(puzzle),progress=Math.min(100,Math.round(ratio/Math.max(1,black)*100));let hud= prefs.progress==='off'?'':prefs.progress==='percent'?progress+'%':prefs.progress==='cells'?ratio+'/'+black:progress+'% · '+ratio+'/'+black;
 $('progress').textContent=hud;$('progress').style.display=prefs.progress==='off'?'none':'';
 $('undo').style.display=prefs.undoButtons?'':'none';$('redo').style.display=prefs.undoButtons?'':'none';
 $('nono-hint-action').style.display=(prefs.hintLine||prefs.hintExplanation||prefs.hintCell)?'':'none';
@@ -1159,7 +1238,7 @@ const hintGuide=document.querySelector('.board-caption');if(hintGuide)hintGuide.
  // 10,000 times and blocked the keyboard event loop.
  const rowDone=prefs.completeLines?Array.from({length:h},(_,i)=>lineSolved('row',i)):[];
  const colDone=prefs.completeLines?Array.from({length:n},(_,i)=>lineSolved('col',i)):[];
- cells.forEach((c,i)=>{const r=Math.floor(i/n),col=i%n;c.classList.toggle('nono-selected-row',false);c.classList.toggle('nono-done-line',!!prefs.completeLines&&(rowDone[r]||colDone[col]));c.classList.toggle('nono-last',i===lastInput&&(prefs.lastInput==='always'||(prefs.lastInput!=='off'&&Date.now()-lastInputTime<Number(prefs.lastInput)*1000)));c.classList.toggle('nono-lines-bold',(col+1)%Number(hi)===0&&col<n-1);c.classList.toggle('nono-lines-bottom',(r+1)%Number(hi)===0&&r<h-1);
+ cells.forEach((c,i)=>{const r=Math.floor(i/n),col=i%n;c.classList.toggle('nono-selected-row',false);c.classList.toggle('nono-done-line',!!prefs.completeLines&&(rowDone[r]||colDone[col]));c.classList.toggle('nono-last',i===lastInput&&(prefs.lastInput==='always'||(prefs.lastInput!=='off'&&Date.now()-lastInputTime<Number(prefs.lastInput)*1000)));c.classList.toggle('nono-lines-bold',majorBoundary(col,n,edge.majorRight,hi));c.classList.toggle('nono-lines-bottom',majorBoundary(r,h,edge.majorBottom,hi));
 const atEdge=col===n-1&&prefs.lineNumbers&&(r+1)%Math.max(1,Number(prefs.lineInterval)||5)===0;
 if(atEdge)c.dataset.rowCoordinate=String(r+1);else delete c.dataset.rowCoordinate;});
 for(const axis of ['row','col']){const elems=$('board').querySelectorAll(axis==='row'?'#board > .row-clues:not(.nono-extra-row) .row-clue':'#board > .col-clues:not(.nono-extra-col) .col-clue');elems.forEach((el,i)=>{el.querySelectorAll('span').forEach((span,j)=>{const stored=(manualClues[puzzle.id]||{})[axis+':'+i+':'+j];span.classList.toggle('nono-fade-clue',stored===true||(stored!==false&&prefs.autoHintFade&&canFade(axis,i,j)));span.classList.toggle('nono-hint-target',hintMode&&hintAxis===axis&&hintIndex===i&&j===hintNumber);});});}
@@ -1268,7 +1347,7 @@ function updateClueDecor(){
  c.querySelectorAll('.col-clue').forEach((el,i)=>{el.classList.toggle('nono-clue-major',(i+1)%Number(prefs.majorEvery)===0&&i<n-1);el.classList.toggle('nono-clue-index',false);el.dataset.lineNumber=(i+1)%prefs.lineInterval===0?String(i+1):'';});
  if(prefs.bothClues){const rc=r.cloneNode(true),cc=c.cloneNode(true);rc.classList.add('nono-extra-row');cc.classList.add('nono-extra-col');target.append(rc,cc);}
   if(altClueSelection){
-    const region=altClueSelection.side==='right'?target.querySelector('.nono-extra-row'):r;
+    const region=altClueSelection.side==='right'&&prefs.bothClues?target.querySelector('.nono-extra-row'):r;
     const clue=region?.children[altClueSelection.line]?.querySelectorAll('span')[altClueSelection.number];
     clue?.classList.add('nono-alt-hint-target');
   }
@@ -1508,7 +1587,7 @@ function closeOverview(){overviewOpen=false;$('nono-overview').hidden=true;apply
 function enumerateLine(hints,values){const n=values.length,states=[],out=[];function go(i,at){if(i===hints.length){const row=Array(n).fill('2');for(const [start,end] of states)for(let k=start;k<end;k++)row[k]='1';if(row.every((v,k)=>values[k]==='0'||values[k]===v))out.push(row);return}const remaining=hints.slice(i+1).reduce((s,v)=>s+v+1,0);for(let start=at;start<=n-hints[i]-remaining;start++){states.push([start,start+hints[i]]);go(i+1,start+hints[i]+1);states.pop();if(out.length>30000)return}}go(0,0);return out}
 function logicHint(){if(puzzle.sizeTest){toast('크기 테스트 퍼즐은 풀이 힌트를 제공하지 않습니다.');return;}hintStage++;let found=null;for(let axis of ['row','col']){for(let i=0;i<(axis==='row'?(puzzle.height||puzzle.size):puzzle.size);i++){const values=lineValues(axis,i),poss=enumerateLine(hintsForLine(axis,i),values);if(!poss.length)continue;for(let j=0;j<values.length;j++){if(values[j]!=='0')continue;const v=poss[0][j];if(poss.every(line=>line[j]===v)){found={axis,i,j,v,count:poss.length};break}}if(found)break}if(found)break}if(!found){toast('현재 논리적으로 확실한 칸이 없어요.');return;}
 const phase=[];if(prefs.hintLine)phase.push('line');if(prefs.hintExplanation)phase.push('explain');if(prefs.hintCell)phase.push('cell');if(!phase.length)return;const step=phase[(hintStage-1)%phase.length];helpTarget=found.axis==='row'?found.i*puzzle.size+found.j:found.j*puzzle.size+found.i;helpLine=found;const text=step==='line'?(found.axis==='row'?'행 ':'열 ')+(found.i+1)+'번에 확실한 칸이 있어요.':step==='explain'?'힌트 숫자를 놓는 가능한 '+found.count+'가지 배치 모두에 공통되는 칸이 있어요.':(found.v==='1'?'채울':'X 표시할')+' 수 있는 확실한 칸을 강조했어요.';toast(text);$('nono-hint-status').textContent=text;if(step==='cell'){document.querySelectorAll('#board .cell')[helpTarget]?.classList.add('nono-highlight-now');setTimeout(()=>document.querySelectorAll('#board .cell')[helpTarget]?.classList.remove('nono-highlight-now'),4500)}playSound('hint');}
-function moveSelection(dir,quick){
+function moveSelection(dir,quick,fromKeyboard=moveFromKeyboard){
  const n=puzzle.size,h=puzzle.height||n,r=Math.floor(selected/n),c=selected%n,delta=quick?5:1;
  let row=r,col=c;
  if(dir==='up')row-=delta;else if(dir==='down')row+=delta;
@@ -1516,12 +1595,13 @@ function moveSelection(dir,quick){
  row=prefs.wrap?(row+h*5)%h:Math.max(0,Math.min(h-1,row));
  col=prefs.wrap?(col+n*5)%n:Math.max(0,Math.min(n-1,col));
  const next=row*n+col;
- if(next===selected)return;
- // Movement must be O(1): never call render()/updateBoard() for arrow repeats.
- // Those paths scan thousands of cells and every hint on each key press.
+ if(next===selected){setKeyboardEdgeInput(fromKeyboard);return;}
+ // Normal movement is O(1). Only crossing an adaptive edge updates grid
+ // separators; never recalculate hint completion on arrow repeats.
  const cells=$('board').querySelector('.cells')?.children;
  if(cells)updateLiveSelection(next,cells);
  else selected=next;
+ setKeyboardEdgeInput(fromKeyboard);
  keepSelectionInsideBoard(cells?.[next]);
 }
 // Mobile touch surfaces must move the real selected cell without
@@ -1535,6 +1615,7 @@ function mobileTouchSelect(row,column){
  const c=Math.max(0,Math.min(width-1,Math.trunc(column)));
  if(!Number.isFinite(r)||!Number.isFinite(c))return false;
  const index=r*width+c;
+ setKeyboardEdgeInput(false);
  if(index===selected)return true;
  const cells=$('board').querySelector('.cells')?.children;
  if(!cells?.length)return false;
@@ -1653,9 +1734,10 @@ function releaseMove(){
  stopMoveRepeat();
  moveHeld='';moveDirection=null;moveQuick=false;movePhase='idle';
 }
-function beginMove(code,dir,quick){
+function beginMove(code,dir,quick,fromKeyboard){
  if(moveHeld===code)return;
  releaseMove();
+ moveFromKeyboard=fromKeyboard;
  moveHeld=code;moveDirection=dir;moveQuick=quick;movePhase='pending';
  moveOne(dir,quick);
  const delay={short:170,normal:330,long:550}[prefs.repeatWait]||330;
@@ -1668,7 +1750,8 @@ function beginMove(code,dir,quick){
  },delay);
 }
 function beginAltClue(direction){
-  if(direction==='right'&&!prefs.bothClues)return;
+  const movedRight=$('board').classList.contains('nono-clues-right');
+  if((direction==='right'&&!prefs.bothClues&&!movedRight)||(direction==='left'&&movedRight))return;
   const line=Math.floor(selected/puzzle.size),side=direction==='left'?'left':'right',len=hintsForLine('row',line).length;
   let number=direction==='left'?len-1:0;
   if(altClueSelection&&altClueSelection.line===line&&altClueSelection.side===side){
@@ -1702,7 +1785,7 @@ if(matches('toolFill',e)||matches('toolCross',e)){tool=matches('toolFill',e)?'1'
  let direction=null;for(const dir of ['up','down','left','right'])if(matches(dir,e)){direction=dir;break}
  if(direction){e.preventDefault();e.stopImmediatePropagation();
   const quick=(prefs.quick==='Shift'&&e.shiftKey)||(prefs.quick==='Control'&&e.ctrlKey)||(prefs.quick==='Alt'&&e.altKey);
-  if(!e.repeat)beginMove(e.code,direction,quick);
+  if(!e.repeat)beginMove(e.code,direction,quick,e.isTrusted);
   return;
  }
  const to=matches('fill',e)?'1':matches('cross',e)?'2':matches('clear',e)?'0':null;
@@ -1916,6 +1999,10 @@ function endFastDrag(e){
 }
 function setupPointer(){
  const target=$('board');
+ // Defer layout restoration until the pointer stroke ends: moving the
+ // board under a pressed pointer would make a drag hit unintended cells.
+ let edgePointer=null;
+ target.addEventListener('pointerdown',e=>{if(e.target.closest('.cell'))edgePointer=e.pointerId;},true);
  // On a touchscreen, gesture panning takes priority over drag-to-paint.
  // A short stationary TAP still paints one cell; swipe never paints cells.
  // This capture listener runs before the legacy mouse drag capture listener.
@@ -1970,6 +2057,9 @@ function setupPointer(){
  };
  document.addEventListener('pointerup',end,true);
  document.addEventListener('pointercancel',end,true);
+ const resetEdgeAfterPointer=e=>{if(edgePointer===e.pointerId){edgePointer=null;setKeyboardEdgeInput(false);}};
+ document.addEventListener('pointerup',resetEdgeAfterPointer,true);
+ document.addEventListener('pointercancel',resetEdgeAfterPointer,true);
  window.addEventListener('blur',()=>{if(fastDrag)endFastDrag();});
 }
 const oldPaint=paint;paint=function(index,to,drag){if(drag&&dragStart!==null){if(mode==='coop'){oldPaint(index,to,true);return;}const n=puzzle.size;const ar=Math.floor(dragStart/n),ac=dragStart%n,r=Math.floor(index/n),c=index%n;if(!dragAxis){dragAxis=Math.abs(c-ac)>=Math.abs(r-ar)?'row':'col'}if((dragAxis==='row'&&r!==ar)||(dragAxis==='col'&&c!==ac))return;const from=selected;const start=dragAxis==='row'?from%n:Math.floor(from/n),end=dragAxis==='row'?c:r,step=end>=start?1:-1;for(let k=start;k!==end+step;k+=step){const at=dragAxis==='row'?ar*n+k:k*n+ac;if(prefs.dragPolicy==='skip'&&board[at]!=='0'&&at!==dragStart)continue;oldPaint(at,to,true);dragCount++}updateBoard();return;}
@@ -1982,8 +2072,8 @@ restoreHistory=function(source,target){
  oldRestoreHistory(source,target);
  if(changed&&mode==='practice')saveBoard();
 };
-const oldShow=showGame;showGame=function(){boardZoom=1;oldShow();cellZoom=41;releaseMove();keyboardDrag=null;hintMode=false;altClueSelection=null;hintStage=0;lastInput=-1;const saved=mode==='practice'&&!puzzle.sizeTest?readBoard():null;if(saved){board=saved.board.split('');selected=saved.selected||0;startedAt=saved.startedAt||Date.now();changes=Number.isFinite(saved.changes)?saved.changes:0;manualClues[puzzle.id]=saved.manual||{};undoStack=restoredHistory(saved,'undo');redoStack=restoredHistory(saved,'redo');finished=isSolved(board,puzzle);finishedAt=finished?(saved.finishedAt||saved.savedAt||Date.now()):0;oldRender();toast('저장된 퍼즐을 이어서 시작했어요.');}apply();scheduleBoardFit();if(prefs.guide==='start')setTimeout(()=>{if(prefs.guide==='start'&&!$('game').classList.contains('hidden'))document.querySelector('.board-caption').hidden=true},10000);};
-const oldLeave=leaveGame;leaveGame=async function(){altClueSelection=null;releaseMove();keyboardDrag=null;saveBoard();closeOverview();document.body.classList.remove('nono-mobile-app','nono-fit-playing','nono-zoom-exceeded');frozenRow&&(frozenRow.style.display='none');frozenCol&&(frozenCol.style.display='none');return oldLeave()};
+const oldShow=showGame;showGame=function(){keyboardEdgeActive=false;boardZoom=1;oldShow();cellZoom=41;releaseMove();keyboardDrag=null;hintMode=false;altClueSelection=null;hintStage=0;lastInput=-1;const saved=mode==='practice'&&!puzzle.sizeTest?readBoard():null;if(saved){board=saved.board.split('');selected=saved.selected||0;startedAt=saved.startedAt||Date.now();changes=Number.isFinite(saved.changes)?saved.changes:0;manualClues[puzzle.id]=saved.manual||{};undoStack=restoredHistory(saved,'undo');redoStack=restoredHistory(saved,'redo');finished=isSolved(board,puzzle);finishedAt=finished?(saved.finishedAt||saved.savedAt||Date.now()):0;oldRender();toast('저장된 퍼즐을 이어서 시작했어요.');}apply();scheduleBoardFit();if(prefs.guide==='start')setTimeout(()=>{if(prefs.guide==='start'&&!$('game').classList.contains('hidden'))document.querySelector('.board-caption').hidden=true},10000);};
+const oldLeave=leaveGame;leaveGame=async function(){keyboardEdgeActive=false;altClueSelection=null;releaseMove();keyboardDrag=null;saveBoard();closeOverview();document.body.classList.remove('nono-mobile-app','nono-fit-playing','nono-zoom-exceeded');frozenRow&&(frozenRow.style.display='none');frozenCol&&(frozenCol.style.display='none');return oldLeave()};
 const oldFinish=finishLocal;finishLocal=function(){oldFinish();saveBoard();playSound('finish');setTimeout(()=>openOverview(),300)};
 document.addEventListener('keydown',keyDown,true);document.addEventListener('keyup',endKeyboard,true);
 window.addEventListener('blur',releaseMove);
@@ -2056,7 +2146,7 @@ function drawFrozenClues(){
   ctx.fillText(text,0,0);
   ctx.restore();
  };
- if(tr.top<0&&cr.right>0&&cr.left<vw&&cr.bottom>0&&tr.bottom<vh&&hintH>0){
+ if(!grid.classList.contains('nono-clues-bottom')&&tr.top<0&&cr.right>0&&cr.left<vw&&cr.bottom>0&&tr.bottom<vh&&hintH>0){
   frozenCol.style.display='block';
   const h=Math.min(vh,Math.ceil(hintH)),w=vw;
   paintFrozen(frozenCol,w,h,(ctx)=>{
@@ -2077,7 +2167,7 @@ function drawFrozenClues(){
    ctx.beginPath();ctx.moveTo(minX,h-.5);ctx.lineTo(maxX,h-.5);ctx.stroke();
   });
  }else frozenCol.style.display='none';
- if(rr.left<0&&cr.right>0&&cr.left<vw&&cr.bottom>0&&cr.top<vh&&hintW>0){
+ if(!grid.classList.contains('nono-clues-right')&&rr.left<0&&cr.right>0&&cr.left<vw&&cr.bottom>0&&cr.top<vh&&hintW>0){
   frozenRow.style.display='block';
   const w=Math.min(vw,Math.ceil(hintW)),h=vh;
   paintFrozen(frozenRow,w,h,(ctx)=>{
@@ -2110,6 +2200,7 @@ function followPointerSelection(event){
  const next=Number(cell.dataset.index),cells=$('board').querySelector('.cells')?.children;
  if(!cells||!Number.isInteger(next)||next<0||next>=puzzle.size*(puzzle.height||puzzle.size))return;
  updateLiveSelection(next,cells);
+ setKeyboardEdgeInput(false);
 }
 mount();initializeFrozenClues();setupPointer();window.addEventListener('resize',scheduleBoardFit);
 window.addEventListener('nono:mobile-controls-layout',scheduleBoardFit);
