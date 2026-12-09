@@ -367,10 +367,10 @@ function initHome(){
   $('nickname').value='플레이어';updateProfileLabel();
   document.querySelectorAll('.mode-card[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
   $('puzzle').addEventListener('change',()=>{
-    if(roomCode){$('puzzle').value=puzzle.id;return;}
+    if(roomCode||gameIsOpen()||startingAlone||busyRoom||busyMatch){$('puzzle').value=puzzle.id;return;}
     // The lobby selector is independent of the board currently in play.
     const next=selectedHomePuzzle();
-    if(next&&!gameIsOpen()&&!startingAlone&&!busyRoom&&!busyMatch)puzzle=next;
+    if(next)puzzle=next;
     refreshHomepageScores();
   });
   $('create-room').addEventListener('click',createRoom);
@@ -881,13 +881,14 @@ function installResume(){
     if(!list.length)return;
     for(const item of list){
       const card=document.createElement('div');card.className='nono-resume-card';
+      card.dataset.nonoResumePuzzleId=item.id;
       card.dataset.nonoResumeBoard=item.board||'';
       card.dataset.nonoResumeWidth=String(item.p.width||item.size);
       card.dataset.nonoResumeHeight=String(item.p.height||item.size);
       const modeLabel={solo:'혼자 풀기',race:'대결',coop:'협동'}[item.kind];
       const icon=document.createElement('span');icon.className='nono-resume-symbol';icon.textContent=item.kind==='solo'?'▦':item.kind==='race'?'⚔':'♧';
       const info=document.createElement('div');info.className='nono-resume-card-copy';
-      const title=document.createElement('strong');title.textContent=modeLabel+' · '+item.size+'×'+item.size;
+      const title=document.createElement('strong');title.textContent=modeLabel+' · '+(item.p.width||item.size)+'×'+(item.p.height||item.size);
       const detail=document.createElement('span');detail.textContent=(item.code?'방 코드 '+item.code+' · ':'')+'진행률 '+item.progress+'%';
       info.append(title,detail);
       const button=document.createElement('button');button.type='button';button.className='button outline nono-resume-continue';

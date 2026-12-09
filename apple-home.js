@@ -21,7 +21,7 @@ const catalog=()=>typeof PUZZLES!=='undefined'?PUZZLES.filter(p=>p&&p.id&&!p.siz
 const supportsMode=p=>mode()==='practice'||(p.generated&&(mode()==='race'||mode()==='coop'))||(!p.trialOnly&&p.size<30);
 const inGroup=p=>p.size>=sizeGroups[state.group].min&&p.size<=sizeGroups[state.group].max;
 const eligible=p=>inGroup(p)&&difficultyOf(p)===state.level&&supportsMode(p);
-const state={group:0,level:'보통',view:'select',roomIntent:'create',roomIntentRevision:0,lastMode:null};
+const state={group:0,level:'보통',view:'select',roomIntent:'create',roomIntentRevision:0,randomRequest:0,lastMode:null};
 const origin=$('nono-mode-origin');
 const navigation=$('nono-workbench-nav');
 /* Resume stays below the mode cards; no separate top navigation tab. */
@@ -87,7 +87,7 @@ function restoreRoomControls(){
 }
 function renderRoomIntent(){
   const m=mode(),multi=m==='race'||m==='coop';
-  if(state.lastMode!==m){state.lastMode=m;state.roomIntent='create';state.roomIntentRevision++;}
+  if(state.lastMode!==m){state.lastMode=m;state.roomIntent='create';state.roomIntentRevision++;state.randomRequest++;}
   if(!multi){restoreRoomControls();return false;}
   setup.dataset.roomIntent=state.roomIntent;
   roomIntent.hidden=false;
@@ -145,7 +145,9 @@ function optionButton(value,selected,click,kind,index){
 }
 function changeView(next){
   if(next==='random'&&mode()==='record')return;
+  if(state.view!==next)state.randomRequest++;
   state.view=next;
+  if(next==='random'&&!difficulties.includes(state.level))state.level='보통';
   render(next==='select');
 }
 selectTab.addEventListener('click',()=>changeView('select'));
@@ -186,6 +188,10 @@ function fixThemeNavigation(){
     restoreRoomControls();
   }
 }
+function canAcceptRandom(request,requestedGroup,requestedLevel,requestedMode,requestedIntent){
+  return request===state.randomRequest&&state.view==='random'&&neon()&&!gameIsOpen()&&!startingAlone&&!busyRoom&&!busyMatch&&
+    requestedGroup===state.group&&requestedLevel===state.level&&requestedMode===mode()&&requestedIntent===state.roomIntentRevision;
+}
 function render(autoSelect=false){
   fixThemeNavigation();
   if(!neon()||gameIsOpen()||startingAlone||busyRoom||busyMatch)return;
@@ -211,10 +217,14 @@ function render(autoSelect=false){
   sizeOptions.replaceChildren();
   levelOptions.replaceChildren();
   sizeGroups.forEach((group,i)=>{
-    sizeOptions.append(optionButton(group.name,state.group===i,()=>{state.group=i;render(true);},'size',i));
+    sizeOptions.append(optionButton(group.name,state.group===i,()=>{state.randomRequest++;state.group=i;render(true);},'size',i));
   });
-  difficulties.forEach((difficulty,i)=>{
-    levelOptions.append(optionButton(difficulty,state.level===difficulty,()=>{state.level=difficulty;render(true);},'level',i));
+  // Trial puzzles such as the whale have no rated difficulty yet. Keep the
+  // four rated levels for random generation, but make those trials reachable.
+  const levels=state.view==='select'&&allowed.some(p=>inGroup(p)&&difficultyOf(p)==='미평가')?[...difficulties,'미평가']:difficulties;
+  if(!levels.includes(state.level))state.level='보통';
+  levels.forEach((difficulty,i)=>{
+    levelOptions.append(optionButton(difficulty,state.level===difficulty,()=>{state.randomRequest++;state.level=difficulty;render(true);},'level',i));
   });
   const group=sizeGroups[state.group];
   const points=previewPoints(group,state.level);
@@ -230,7 +240,7 @@ function render(autoSelect=false){
   choices.forEach((p,i)=>{
     const number=String(i+1).padStart(2,'0');
     const label=p.generated?p.name:p.trialOnly?p.name:'퍼즐 '+number;
-    const b=makeButton(label,picker.value===p.id,false,()=>{selectPuzzle(p);render();});
+    const b=makeButton(label,picker.value===p.id,false,()=>{state.randomRequest++;selectPuzzle(p);render();});
     b.dataset.puzzleId=p.id;
     const dimensions=document.createElement('small');dimensions.textContent=(p.width||p.size)+' × '+(p.height||p.size);b.append(dimensions);
     b.setAttribute('aria-label',(p.trialOnly?p.name:'퍼즐 '+number)+', '+(p.width||p.size)+'×'+(p.height||p.size));
@@ -242,6 +252,7 @@ function render(autoSelect=false){
         toast('랜덤 생성기를 불러오지 못했어요.');return;
       }
       const requestedGroup=state.group,requestedLevel=state.level,requestedMode=mode(),requestedIntent=state.roomIntentRevision;
+      const request=++state.randomRequest;
       if(requestedMode!=='practice'&&!window.NONO_ACCOUNT?.require())return;
       make.disabled=true;make.textContent='퍼즐 생성 중…';
       await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -249,8 +260,8 @@ function render(autoSelect=false){
         const assigned=await window.NONO_RANDOM_ALLOCATION.choose({
           group:requestedGroup,difficulty:requestedLevel,localPuzzles:PUZZLES
         });
-        if(requestedGroup!==state.group||requestedLevel!==state.level||requestedMode!==mode()||requestedIntent!==state.roomIntentRevision){
-          toast('선택 조건이 변경됐어요. 다시 눌러 주세요.');render();return;
+        if(!canAcceptRandom(request,requestedGroup,requestedLevel,requestedMode,requestedIntent)){
+          if(!gameIsOpen()&&state.view==='random'){toast('선택 조건이 변경됐어요. 다시 눌러 주세요.');render();}return;
         }
         const selected=assigned.puzzle;
         if(assigned.source==='bank'){
@@ -293,7 +304,7 @@ function render(autoSelect=false){
   }
 }
 function adoptExternalPuzzle(){
-  if(!neon())return;
+  if(!neon()||gameIsOpen()||startingAlone||busyRoom||busyMatch)return;
   const p=catalog().find(p=>p.id===picker.value);
   if(!p)return;
   if(inGroup(p)&&difficultyOf(p)===state.level){render();return;}
@@ -303,7 +314,7 @@ function adoptExternalPuzzle(){
   render();
 }
 picker.addEventListener('change',adoptExternalPuzzle);
-window.addEventListener('nono:game-left',()=>{if(neon()){adoptExternalPuzzle();render();}});
+window.addEventListener('nono:game-left',()=>{state.randomRequest++;if(neon()){adoptExternalPuzzle();render();}});
 window.addEventListener('nono:reward-policy-ready',()=>{if(neon())render();});
 document.querySelectorAll('.mode-card[data-mode]').forEach(b=>{
   b.addEventListener('click',()=>queueMicrotask(render));
