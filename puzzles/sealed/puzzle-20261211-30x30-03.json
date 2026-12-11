@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "format": "rsa-oaep-sha256+a256gcm-v1",
+  "id": "puzzle-20261211-30x30-03",
+  "width": 30,
+  "height": 30,
+  "keys": [
+    {
+      "keyId": "5b1425d590711a2039de71976c02f3ae1fbf1645",
+      "wrappedKey": "UesGkD5dlPPTGZOoX85ZeEWK3+2cLV9nETXnWJSxpJ8LeA1tSkvL8MeXLFpFB+exGNHPdY9+hbPcvDC7XwrLZtVX4tOzdwj+/1GagQpH1A2HEDRmnYAC1E1mjzMfBFNP7deXB+Ecs05hQ+VDq43qq0btFogjCqKdHXuNaQHUdcDQGo01fcgyBofi9CGVocVulXEBJV2Oar5bJSzzq6caA/rd4o8tLOOAggdGjwheGr3PSMH1Sa69jcj4Z/aZUAtRTbtRibwt2x9wBMKvJAD915RjjGnzPI0XY3OgD4ti0D/30CESvgVCd/8YdfSi7MUKaC9hrUUUTegQSpQFhNk7eA=="
+    },
+    {
+      "keyId": "7018ae5277b705be7d69bae56b40256126ad3909",
+      "wrappedKey": "UbotBFiaSnJIUMSQnwURjPY4x56LhY2f2FEeLZrCctbIYU8ZkmdiJOcMTFqc33/r6KxtacoB8ado8hBEEcdDHs1fObhFOKFmCJRIP4B7Yl4ebsdaVuFf0d0isQxNaejlmlG7tXRNQxOcl0LMmzNTVP2kqZrJ42fL7kvbbqEI+HmxPvKbnIYDz7JSNhrfTh7K/7AupvJu0tLD+bIhJ0fl3GLsm0HzyEtMfShvaC9GblccsbcZlGzdPue7KJ7NgOWyWzKfwXgbLIq00f7o16UrU/uqMW2Wen+PslN7lr6eIpL4qIqCiAqg4GMfHnqO0ac1hiKev8mAUHj48WCuc1Pg6A=="
+    }
+  ],
+  "iv": "VrjTSTN0Gj8wfFKs",
+  "tag": "pXPje0uZvNPYsbj+5l1OnQ==",
+  "ciphertext": "9RUAuFlWTS+Tj7b5PVO9bHEpRtat5FvGkxCPnkYu2BXTiKHly6/DqLGDuxbCJ0AuknEyab8YIJMN0eayALdXBFsfNfeyGsXI04Ps5RZ7osuibkGx92YjZeMky8MtSZlhBZo6dnugZDqloVjOTz+VQVPQ8GSt6w02ECz2WPdfFfHj6ac8OKkm1uHzH/l1PHIOAkFLBTt+C53BQtshmmVXB+GH2QPlLq+JGXTG6pb436N6tHKNG/YqWOQ8g5LLPFGdEE6u/pQjZafYbTQG8S9yZc+EUXdN9USedtFrVQ=="
+}
