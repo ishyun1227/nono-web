@@ -203,7 +203,7 @@ function render(autoSelect=false){
   start.textContent=m==='record'?'기록 도전 →':'퍼즐 시작 →';
   const title=window.NONO_COOP_PREVIEW?'랜덤 협동':titles[m];
   if(heading&&heading.textContent!==title)heading.textContent=title;
-  if(description)description.textContent=window.NONO_COOP_PREVIEW?'같은 퍼즐판을 함께 채워요.':'';
+  if(description)description.textContent=window.NONO_COOP_PREVIEW?(joining?'초대 코드나 공개 방으로 들어가세요.':'같은 판을 함께 채워요. 크기와 난이도를 먼저 고르세요.') : '';
   if(window.NONO_COOP_PREVIEW)state.view='random';
   if(joining)return;
   const all=catalog();
@@ -290,10 +290,10 @@ function render(autoSelect=false){
       }
     });
     make.classList.add('nono-apple-random-generate');
-    make.textContent=mode()==='practice'?'새 랜덤 퍼즐 만들기':'랜덤 퍼즐로 방 만들기';
+    make.textContent=mode()==='practice'?'새 랜덤 퍼즐 만들기':window.NONO_COOP_PREVIEW?'직접 방 만들기':'랜덤 퍼즐로 방 만들기';
     randomSlot.append(make);
     if(m==='race'||m==='coop'){
-      const match=makeButton('⚡ 빠른 매칭',false,false,async()=>{
+      const match=makeButton(window.NONO_COOP_PREVIEW?'빠른 매칭':'⚡ 빠른 매칭',false,false,async()=>{
         if(busyMatch||busyRoom)return;
         const group=state.group,difficulty=state.level,revision=state.roomIntentRevision,request=++state.randomRequest;
         const isCurrent=()=>request===state.randomRequest&&state.view==='random'&&neon()&&
@@ -304,7 +304,7 @@ function render(autoSelect=false){
       });
       match.classList.add('nono-apple-random-generate');
       match.id='nono-random-quick-match';
-      randomSlot.append(match);
+      if(window.NONO_COOP_PREVIEW)randomSlot.prepend(match);else randomSlot.append(match);
     }
   }
   if(!choices.length){

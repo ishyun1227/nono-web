@@ -1111,3 +1111,65 @@ body[data-nono-theme="neon"][data-nono-release="coop-preview"] #home-view:not(.h
 }
 body[data-nono-theme="neon"][data-nono-release="coop-preview"] #home-view>.home-content{grid-column:1;grid-row:1}
 body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .setup-description p{display:block;margin-bottom:14px}
+
+
+/* Preview lobby: a game workbench, not a landing page. All buttons are real. */
+body[data-nono-theme="neon"][data-nono-release="coop-preview"]{
+ --coop-paper:#fefdfb;--coop-canvas:#f3f2ee;--coop-ink:#242322;
+ --coop-rule:#d9d5cf;--coop-red:#a9253d;--coop-wash:#f8ebeb;
+ background:var(--coop-canvas);color:var(--coop-ink);
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #home-view:not(.hidden){max-width:655px}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup{
+ padding:clamp(18px,4vw,34px);border:1px solid var(--coop-rule);
+ border-top:3px solid var(--coop-red);border-radius:4px;background:var(--coop-paper);box-shadow:none;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .setup-description h1{
+ color:var(--coop-ink);font-size:clamp(26px,4vw,36px);line-height:1.15;letter-spacing:-.04em;margin-bottom:5px;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .setup-description p{color:#5c5854;margin:0 0 20px}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-intent{
+ display:flex;gap:22px;align-items:end;justify-content:flex-start;padding:0;
+ border-bottom:1px solid var(--coop-rule);border-radius:0;background:transparent;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-intent>button{
+ padding:8px 2px;margin-bottom:-1px;border-radius:0;border-bottom:2px solid transparent;box-shadow:none;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-intent>button[aria-pressed=true]{
+ background:transparent;color:var(--coop-red);border-bottom-color:currentColor;box-shadow:none;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-intent svg,
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup :is(.nono-apple-random-icon,.nono-apple-random-copy,.nono-reward-hint),
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-panel-random>h2{display:none!important}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-options{gap:15px;padding:15px 0 2px}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-option{
+ min-height:56px;border:1px solid var(--coop-rule);border-radius:3px;padding:6px 3px;color:#4b4845;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-option.is-current{
+ border:1px solid var(--coop-red);background:var(--coop-wash);color:var(--coop-red);
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-option svg{width:24px;height:20px}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-panel-random{
+ min-height:0;margin-top:14px;padding:15px 0 5px;align-items:flex-start;justify-content:flex-start;
+ border:0;border-top:1px solid var(--coop-rule);border-radius:0;background:transparent;text-align:left;gap:9px;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-summary{color:#5c5854}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot{justify-content:flex-start;margin-top:0}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot>.nono-apple-random-generate{
+ min-width:122px;border:1px solid var(--coop-rule);border-radius:4px;background:transparent;color:var(--coop-ink);
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot>#nono-random-quick-match{
+ border-color:var(--coop-red);background:var(--coop-red);color:#fff;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-create-options{
+ border:0;padding-top:7px;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .public-lobby-opt input{accent-color:var(--coop-red)}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup :is(button,input):focus-visible{
+ outline:2px solid var(--coop-red);outline-offset:2px;
+}
+@media(max-width:400px){
+ body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot>.nono-apple-random-generate{flex:1 1 118px}
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #home-view>.home-content{width:100%;align-self:stretch}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"]:not(:has(#game:not(.hidden))) #setup .setup-description p{display:block}
