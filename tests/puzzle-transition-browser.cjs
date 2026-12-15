@@ -3,14 +3,14 @@
 const {chromium}=require('playwright'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.NONO_CHROMIUM_PATH?{executablePath:process.env.NONO_CHROMIUM_PATH}:{})});
  try{
   const page=await browser.newPage({viewport:{width:1280,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.addInitScript(()=>localStorage.setItem('nono-account-intro-v1','1'));
   await page.route('**/firebase-config.js*',route=>route.fulfill({body:'window.NONO_FIREBASE_CONFIG={};',contentType:'text/javascript'}));
   await page.goto(pathToFileURL(path.resolve(__dirname,'..','dist','index.html')).href);
-  await page.waitForFunction(()=>document.documentElement.dataset.nonoBoot==='ready');
+  await page.locator('#nono-apple-tab-select').waitFor({state:'attached'});
   const open=async(id,w,h)=>{
    // Use the same visible controls as a player, not a forced hidden selector.
    await page.locator('#nono-apple-tab-select').click();

@@ -12,14 +12,14 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.NONO_CHROMIUM_PATH?{executablePath:process.env.NONO_CHROMIUM_PATH}:{})});
  try{
   const context=await browser.newContext({hasTouch:true});
   await context.route('**/firebase-config.js',r=>r.fulfill({body:'window.NONO_FIREBASE_CONFIG={};',contentType:'text/javascript'}));
   await context.addInitScript(()=>localStorage.setItem('nono-account-intro-v1','1'));
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   for(const [width,height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,740]]){
-   await page.setViewportSize({width,height});await page.goto(url);await page.waitForFunction(()=>document.documentElement.dataset.nonoBoot==='ready');
+   await page.setViewportSize({width,height});await page.goto(url);await page.locator('#nono-apple-tab-select').waitFor({state:'attached'});
    const state=await page.evaluate(()=>{
     const box=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
     return {width:innerWidth,scrollWidth:document.documentElement.scrollWidth,nav:box('#nono-workbench-nav'),setup:box('#setup'),start:box('#play-alone'),resume:box('#nono-resume-view'),support:box('#nono-workbench-support'),ad:box('#nono-ad-sidebar'),choices:document.querySelectorAll('.nono-apple-choice[data-puzzle-id]').length};
@@ -133,12 +133,22 @@ const server=http.createServer((req,res)=>{
     results.push({check:'mobile controller',inputMode,puzzle:id,...bounds});await page.click('#leave-game');
    }
   }
-  // Reproduce the old seven-second reveal race by delaying a structural UI script.
-  await page.route('**/apple-home.js*',async route=>{await new Promise(r=>setTimeout(r,8500));await route.continue()});
-  const navigation=page.goto(url,{waitUntil:'load'});await page.waitForTimeout(7600);
-  assert.equal(await page.locator('html').getAttribute('data-nono-boot'),'slow');assert.equal(await page.locator('#home-view').evaluate(e=>getComputedStyle(e).visibility),'hidden');
-  await navigation;await page.waitForFunction(()=>document.documentElement.dataset.nonoBoot==='ready');
-  assert.ok(await page.locator('#nono-workbench-nav .mode-select').isVisible());results.push({check:'8.5-second delayed script never exposes legacy layout',passed:true});
+  // Keep a structural script pending and make sure the page is not covered.
+  let unblock,seen;
+  const blocked=new Promise(resolve=>{seen=resolve});
+  const gate=new Promise(resolve=>{unblock=resolve});
+  await page.route('**/apple-home.js*',async route=>{seen();await gate;await route.continue()});
+  const navigation=page.goto(url,{waitUntil:'load'});
+  try{
+   await blocked;
+   await page.locator('#home-view').waitFor({state:'visible',timeout:4000});
+   await page.locator('.topbar').waitFor({state:'visible',timeout:4000});
+   assert.doesNotMatch(await page.locator('body').evaluate(e=>getComputedStyle(e,'::before').content),/퍼즐 화면 준비 중|화면을 불러오는 중/);
+  }finally{unblock();}
+  await navigation;
+  await page.locator('#nono-apple-tab-select').waitFor({state:'attached'});
+  assert.ok(await page.locator('#nono-workbench-nav .mode-select').isVisible());
+  results.push({check:'home stays visible while launcher script is pending',passed:true});
   assert.deepEqual(errors,[],'browser errors');
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({passed:true,results,errors},null,2));
   console.log(JSON.stringify({passed:true,checks:results.length,artifacts:out}));
