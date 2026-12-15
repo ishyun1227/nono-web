@@ -1177,8 +1177,11 @@ body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-appl
 body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot>.nono-apple-random-generate{
  min-width:122px;border:1px solid var(--coop-rule);border-radius:4px;background:transparent;color:var(--coop-ink);
 }
-body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-apple-random-slot>#nono-random-quick-match{
- border-color:var(--coop-red);background:var(--coop-red);color:#fff;
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-quick-match-slot:not([hidden]){
+ display:flex;margin:12px 0 0;
+}
+body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-quick-match-slot>#nono-random-quick-match{
+ min-height:44px;width:100%;border-radius:4px;border-color:var(--coop-red);background:var(--coop-red);color:#fff;
 }
 body[data-nono-theme="neon"][data-nono-release="coop-preview"] #setup .nono-room-create-options{
  border:0;padding-top:7px;

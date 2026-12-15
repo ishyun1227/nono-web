@@ -124,7 +124,12 @@ const assert=require('node:assert/strict');
    assert.equal(await tab.getAttribute('aria-pressed'),'true');
    assert.equal(await p.locator('#setup-heading').innerText(),title);
    assert.equal(await p.locator('#nono-apple-panel-select').isVisible(),false);
-   assert.equal(await p.locator('#nono-random-quick-match').isVisible(),m!=='practice');
+   const quick=p.locator('#nono-random-quick-match');
+   assert.equal(await quick.isVisible(),m!=='practice');
+   if(m!=='practice'){
+    const button=await quick.boundingBox(),options=await p.locator('.nono-apple-options').boundingBox();
+    assert(button&&options&&button.y+button.height<=options.y,'Quick match should sit above the puzzle options');
+   }
   }
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
   await p.locator('#nono-workbench-nav [data-mode="practice"]').click();
@@ -135,6 +140,7 @@ const assert=require('node:assert/strict');
   await p.locator('#nono-workbench-nav [data-mode="coop"]').click();
   await p.locator('button[data-room-intent="join"]').click();
   await p.locator('#public-lobby-code').waitFor();
+  assert.equal(await p.locator('#nono-random-quick-match').isVisible(),false);
   await p.locator('button[data-room-intent="create"]').click();
   await p.locator('#nono-random-quick-match').waitFor();
   await fs.promises.mkdir('test-results',{recursive:true});

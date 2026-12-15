@@ -48,6 +48,7 @@ ui.innerHTML=[
   '<button id="nono-apple-tab-select" type="button" role="tab" aria-controls="nono-apple-panel-select" aria-selected="true"><svg class="nono-apple-control-icon" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="4" width="24" height="24" rx="2"/><path d="M12 4v24M20 4v24M4 12h24M4 20h24"/><path d="M4 4h8v8H4zM20 12h8v8h-8zM12 20h8v8h-8z" fill="currentColor" stroke="none"/></svg><span>퍼즐 선택</span></button>',
   '<button id="nono-apple-tab-random" type="button" role="tab" aria-controls="nono-apple-panel-random" aria-selected="false"><svg class="nono-apple-control-icon" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h4c7 0 9 16 16 16h4m-5-5 5 5-5 5M4 24h4c3 0 5-3 7-7m3-5c2-3 4-4 6-4h4m-5-5 5 5-5 5"/></svg><span>랜덤 생성</span></button>',
   '</div>',
+  '<div class="nono-quick-match-slot" hidden></div>',
   '<div class="nono-apple-options" aria-label="공통 퍼즐 조건">',
   '<div class="nono-apple-option-group"><h2 id="nono-apple-size-heading">크기</h2><div class="nono-apple-size-options" role="group" aria-labelledby="nono-apple-size-heading"></div></div>',
   '<div class="nono-apple-option-group"><h2 id="nono-apple-level-heading">난이도</h2><div class="nono-apple-level-options" role="group" aria-labelledby="nono-apple-level-heading"></div></div>',
@@ -82,6 +83,7 @@ const pointText=ui.querySelector('.nono-apple-points');
 const filterText=ui.querySelector('.nono-apple-current-filter');
 const randomSummary=ui.querySelector('.nono-apple-random-summary');
 const randomSlot=ui.querySelector('.nono-apple-random-slot');
+const quickSlot=ui.querySelector('.nono-quick-match-slot');
 const actions=setup.querySelector('.setup-actions');
 const actionsParent=actions?.parentNode,actionsNext=actions?.nextSibling;
 const roomIntent=ui.querySelector('.nono-room-intent');
@@ -222,6 +224,8 @@ function render(autoSelect=false){
   if(heading&&heading.textContent!==title)heading.textContent=title;
   if(description)description.textContent=window.NONO_COOP_PREVIEW?(joining?'초대 코드나 공개 방으로 들어가세요.':randomDescriptions[m]) : '';
   if(window.NONO_COOP_PREVIEW)state.view='random';
+  quickSlot.hidden=true;
+  quickSlot.replaceChildren();
   if(joining)return;
   const all=catalog();
   const allowed=all.filter(supportsMode);
@@ -321,7 +325,10 @@ function render(autoSelect=false){
       });
       match.classList.add('nono-apple-random-generate');
       match.id='nono-random-quick-match';
-      if(window.NONO_COOP_PREVIEW)randomSlot.prepend(match);else randomSlot.append(match);
+      if(window.NONO_COOP_PREVIEW){
+        quickSlot.append(match);
+        quickSlot.hidden=false;
+      }else randomSlot.append(match);
     }
   }
   if(!choices.length){
