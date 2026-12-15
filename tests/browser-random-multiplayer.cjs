@@ -106,7 +106,11 @@ const assert=require('node:assert/strict');
   await b.waitForFunction(ix=>roomCode&&ix.every(i=>board?.[i]==='1'),black.slice(0,2));
   await a.evaluate(ix=>ix.forEach(i=>paint(i,'1',true)),black.slice(2));
   for(const p of [a,b])await p.waitForFunction(()=>finished&&finishedAt>0);
-  console.log('PASS random quick co-op: same room, shared input, rejoin after reload, shared completion');
+  for(const p of [a,b])await p.waitForFunction(async code=>{
+   const event=(await get(ref(database,'recentCompletions/coop-'+code))).val();
+   return event?.mode==='coop'&&event.roomCode===code&&event.puzzleId===puzzle.id;
+  },sharedRoom);
+  console.log('PASS random quick co-op: same room, shared input, rejoin, completion and one shared feed record');
   // Opt in to the live site's release scope on this isolated, unsigned-in context.
   const preview=await browser.newContext({viewport:{width:390,height:844}});
   await preview.addInitScript(()=>{window.NONO_COOP_PREVIEW=true;localStorage.setItem('nono-account-intro-v1','1');});

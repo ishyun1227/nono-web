@@ -78,6 +78,28 @@ async function main(){
     {bits:'AAE=',at:serverTimestamp(),uid:'alice'}));
   await assertSucceeds(set(ref(b,'rooms/LMNPQR/coopMoves/moveB'),
     {bits:'AAU=',at:serverTimestamp(),uid:'bob'}));
+  // A co-op record transaction needs a per-entry read before anything exists.
+  const anon=env.unauthenticatedContext().database();
+  const eventDb=d=>ref(d,'recentCompletions/coop-LMNPQR');
+  const completion=uid=>({mode:'coop',puzzleId:'heart5',size:5,name:'협동 팀',uid,roomCode:'LMNPQR',completedAt:serverTimestamp()});
+  await assertSucceeds(join(a,'LMNPQR','alice','alice'));
+  await assertSucceeds(get(eventDb(a))); // current UID slot
+  await assertSucceeds(get(eventDb(b))); // legacy numeric slot
+  await assertFails(get(eventDb(outsider)));
+  await assertFails(get(eventDb(anon)));
+  await assertFails(get(ref(a,'recentCompletions')));
+  await assertFails(get(ref(a,'recentCompletions/coop-GHJKLM'))); // race room
+  await assertFails(get(ref(a,'recentCompletions/race-GHJKLM-alice')));
+  const results=await Promise.all([[a,'alice'],[b,'bob']].map(([d,uid])=>
+   assertSucceeds(runTransaction(eventDb(d),prior=>prior?undefined:completion(uid),{applyLocally:false}))));
+  assert.equal(results.filter(result=>result.committed).length,1);
+  assert.equal((await get(eventDb(a))).val().roomCode,'LMNPQR');
+  await assertFails(get(eventDb(outsider)));
+  await assertFails(get(eventDb(anon)));
+  await assertFails(set(eventDb(a),completion('alice'))); // still create-only
+  await assertSucceeds(get(query(ref(outsider,'recentCompletions'),orderByChild('completedAt'),limitToLast(10))));
+  await assertSucceeds(remove(ref(a,'rooms/LMNPQR/players/alice')));
+  console.log('PASS co-op participants can publish one completion; other readers and overwrites are denied');
   const coopDeltas=(await get(ref(a,'rooms/LMNPQR/coopMoves'))).val();
   assert.equal(Object.keys(coopDeltas).length,2);
   assert.equal((await get(ref(a,'rooms/LMNPQR/board'))).val(),null);
