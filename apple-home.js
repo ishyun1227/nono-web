@@ -184,11 +184,16 @@ function makeButton(text,pressed,disabled,click){
   b.disabled=disabled;if(disabled)b.title='준비된 퍼즐이 없습니다';
   b.addEventListener('click',click);return b;
 }
+let writingPicker=false;
 function selectPuzzle(p){
-  if(!p||!Array.from(picker.options).some(o=>o.value===p.id))return;
-  if(picker.value!==p.id){
-    picker.value=p.id;picker.dispatchEvent(new Event('change',{bubbles:true}));
-  }
+  if(!p||!Array.from(picker.options).some(o=>o.value===p.id)||picker.value===p.id)return;
+  // Keep the game and other listeners informed without re-rendering the
+  // launcher from its own synchronous change event.
+  writingPicker=true;
+  try{
+    picker.value=p.id;
+    picker.dispatchEvent(new Event('change',{bubbles:true}));
+  }finally{writingPicker=false;}
 }
 function fixThemeNavigation(){
   if(neon()){
@@ -353,7 +358,7 @@ function adoptExternalPuzzle(){
   state.level=difficultyOf(p);
   render();
 }
-picker.addEventListener('change',adoptExternalPuzzle);
+picker.addEventListener('change',()=>{if(!writingPicker)adoptExternalPuzzle();});
 window.addEventListener('nono:game-left',()=>{state.randomRequest++;if(neon()){adoptExternalPuzzle();render();}});
 window.addEventListener('nono:reward-policy-ready',()=>{if(neon())render();});
 document.querySelectorAll('.mode-card[data-mode]').forEach(b=>{

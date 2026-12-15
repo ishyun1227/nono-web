@@ -133,7 +133,16 @@ const assert=require('node:assert/strict');
   }
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
   await p.locator('#nono-workbench-nav [data-mode="practice"]').click();
-  await p.getByRole('button',{name:'새 랜덤 퍼즐 만들기'}).click();
+  const soloStart=p.getByRole('button',{name:'새 랜덤 퍼즐 만들기',exact:true});
+  // Changing the filter may update the underlying fixed-puzzle picker.
+  // Its synchronous change event used to append a second random button.
+  for(const [kind,values] of [['level',['쉬움','보통','어려움','보통']],['size',['중간','큼','작음']]]){
+   for(const label of values){
+    await p.locator('.nono-apple-'+kind+'-options').getByRole('button',{name:label,exact:true}).click();
+    assert.equal(await soloStart.count(),1,'Random solo button must stay unique after selecting '+label);
+   }
+  }
+  await soloStart.click();
   await p.waitForFunction(()=>gameIsOpen()&&mode==='practice'&&/^random-/.test(puzzle.id));
   await p.evaluate(()=>leaveGame());
   assert.equal(await p.locator('#setup-heading').innerText(),'랜덤 싱글');
