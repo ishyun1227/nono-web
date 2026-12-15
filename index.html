@@ -315,7 +315,7 @@ function firebaseError(e){console.error(e);toast(e?.code==='PERMISSION_DENIED'||
 function gameIsOpen(){return !$('game').classList.contains('hidden');}
 function selectedHomePuzzle(){return PUZZLES.find(p=>p.id===$('puzzle').value)||null;}
 function setMode(next){
-  if(window.NONO_COOP_PREVIEW&&!roomCode&&!gameIsOpen()&&next!=='coop')return;
+  if(window.NONO_COOP_PREVIEW&&!['practice','race','coop'].includes(next))return;
   // Persist the old board under its own mode and ID before changing modes.
   if((startingAlone||busyRoom||busyMatch)&&next!==mode)return;
   if(next!==mode&&gameIsOpen())leaveGame();
@@ -428,7 +428,7 @@ async function leaveGame(){
   $('game').classList.add('hidden');$('home-view').classList.remove('hidden');refreshHomepageScores();window.scrollTo({top:0,behavior:'instant'});
   // Keep the old board and selection separate even if a hidden home control changed.
   const next=selectedHomePuzzle();if(next)puzzle=next;
-  if(window.NONO_COOP_PREVIEW)setMode('coop');
+  if(window.NONO_COOP_PREVIEW)setMode(mode);
   window.dispatchEvent(new Event('nono:game-left'));
   resumeHub?.refresh();
   if(oldRoom&&onlineReady()){try{const presence=ref(database,`rooms/${oldRoom}/players/${oldSlot}`);await onDisconnect(presence).cancel();await remove(presence);}catch(e){console.warn('퇴장 정리 실패',e);}}
@@ -905,7 +905,7 @@ function installResume(){
   const view=document.createElement('section');
   view.id='nono-resume-view';view.className='card';view.hidden=true;
   view.innerHTML=[
-    '<div class="nono-resume-heading"><div><h2>이어서 풀기</h2><p>'+ (window.NONO_COOP_PREVIEW?'진행 중인 랜덤 협동 퍼즐':'혼자 풀기 · 대결 · 협동의 진행 중 퍼즐') +'</p></div><span id="nono-resume-total"></span></div>',
+    '<div class="nono-resume-heading"><div><h2>이어서 풀기</h2><p>'+ (window.NONO_COOP_PREVIEW?'진행 중인 랜덤 퍼즐':'혼자 풀기 · 대결 · 협동의 진행 중 퍼즐') +'</p></div><span id="nono-resume-total"></span></div>',
     '<div class="nono-resume-summary" aria-label="모드별 진행 중 퍼즐">',
     '<span id="nono-resume-solo-count">혼자 풀기 0</span>',
     '<span id="nono-resume-race-count">대결 0</span>',
@@ -940,7 +940,8 @@ function installResume(){
       const p=puzzleOf(item.puzzleId);
       return p&&Number.isFinite(item.time)?{kind:'race',code:item.code,id:p.id,p,size:p.size,time:Math.max(Number(visit[item.code])||0,item.time),progress:Number(item.progress)||0,board:racePreviewBoards.get(item.code)||''}:null;
     }).filter(Boolean);
-    const items=window.NONO_COOP_PREVIEW?shared.filter(item=>/^random-/.test(item.id)):[...solo(),...shared,...races];
+    const all=[...solo(),...shared,...races];
+    const items=window.NONO_COOP_PREVIEW?all.filter(item=>/^random-/.test(item.id)):all;
     return items.sort((a,b)=>b.time-a.time).slice(0,5);
   }
   function render(){

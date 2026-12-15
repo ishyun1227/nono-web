@@ -24,6 +24,18 @@ const eligible=p=>inGroup(p)&&difficultyOf(p)===state.level&&supportsMode(p);
 const state={group:0,level:'보통',view:window.NONO_COOP_PREVIEW?'random':'select',roomIntent:'create',roomIntentRevision:0,randomRequest:0,lastMode:null};
 const origin=$('nono-mode-origin');
 const navigation=$('nono-workbench-nav');
+const randomTitles={practice:'랜덤 싱글',race:'랜덤 대결',coop:'랜덤 협동'};
+const randomDescriptions={
+  practice:'크기와 난이도를 고르고 혼자 풀어요.',
+  race:'같은 퍼즐을 누가 먼저 푸는지 겨뤄요.',
+  coop:'같은 판을 함께 채워요.'
+};
+if(window.NONO_COOP_PREVIEW){
+  for(const [m,label] of Object.entries(randomTitles)){
+    tabs.querySelector('[data-mode="'+m+'"] .mode-text strong').textContent=label;
+  }
+}
+
 /* Resume stays below the mode cards; no separate top navigation tab. */
 const ui=document.createElement('div');
 ui.className='nono-apple-setup';
@@ -60,6 +72,11 @@ const selectTab=ui.querySelector('#nono-apple-tab-select');
 const randomTab=ui.querySelector('#nono-apple-tab-random');
 const selectPanel=ui.querySelector('#nono-apple-panel-select');
 const randomPanel=ui.querySelector('#nono-apple-panel-random');
+if(window.NONO_COOP_PREVIEW){
+  // The random panel is no longer controlled by tabs.
+  randomPanel.removeAttribute('role');
+  randomPanel.removeAttribute('aria-labelledby');
+}
 const puzzleRow=ui.querySelector('.nono-apple-puzzle-choices');
 const pointText=ui.querySelector('.nono-apple-points');
 const filterText=ui.querySelector('.nono-apple-current-filter');
@@ -201,9 +218,9 @@ function render(autoSelect=false){
   const heading=$('setup-heading'),description=$('setup-description');
   const titles={practice:'새 퍼즐',race:'대결',coop:'협동',record:'기록 도전'};
   start.textContent=m==='record'?'기록 도전 →':'퍼즐 시작 →';
-  const title=window.NONO_COOP_PREVIEW?'랜덤 협동':titles[m];
+  const title=window.NONO_COOP_PREVIEW?randomTitles[m]:titles[m];
   if(heading&&heading.textContent!==title)heading.textContent=title;
-  if(description)description.textContent=window.NONO_COOP_PREVIEW?(joining?'초대 코드나 공개 방으로 들어가세요.':'같은 판을 함께 채워요. 크기와 난이도를 먼저 고르세요.') : '';
+  if(description)description.textContent=window.NONO_COOP_PREVIEW?(joining?'초대 코드나 공개 방으로 들어가세요.':randomDescriptions[m]) : '';
   if(window.NONO_COOP_PREVIEW)state.view='random';
   if(joining)return;
   const all=catalog();
@@ -297,7 +314,7 @@ function render(autoSelect=false){
         if(busyMatch||busyRoom)return;
         const group=state.group,difficulty=state.level,revision=state.roomIntentRevision,request=++state.randomRequest;
         const isCurrent=()=>request===state.randomRequest&&state.view==='random'&&neon()&&
-          state.group===group&&state.level===difficulty&&state.roomIntentRevision===revision&&state.roomIntent==='create';
+          mode()===m&&state.group===group&&state.level===difficulty&&state.roomIntentRevision===revision&&state.roomIntent==='create';
         make.disabled=true;match.disabled=true;match.textContent='상대 찾는 중…';
         try{await quickMatchRandom({group,difficulty,isCurrent});}
         finally{if(!gameIsOpen())render();}

@@ -36,7 +36,7 @@ const assert=require('node:assert/strict');
   browser=await chromium.launch({headless:true,...(process.env.NONO_CHROMIUM_PATH?{executablePath:process.env.NONO_CHROMIUM_PATH}:{})});
   const [a,b]=await Promise.all([browser.newContext(),browser.newContext()].map(async pending=>{
    const ctx=await pending;
-   await ctx.addInitScript(()=>localStorage.setItem('nono-account-intro-v1','1'));
+   await ctx.addInitScript(()=>{window.NONO_COOP_PREVIEW=true;localStorage.setItem('nono-account-intro-v1','1');});
    await ctx.route(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/firebase-[\w-]+\.js/,route=>
     route.fulfill({path:path.resolve('node_modules/firebase',route.request().url().split('/').pop()),contentType:'text/javascript'}));
    const page=await ctx.newPage();page.setDefaultTimeout(20000);
@@ -56,7 +56,6 @@ const assert=require('node:assert/strict');
   async function openRandom(p,m){
    await p.locator('[data-mode="'+m+'"]').first().click();
    await p.locator('button[data-room-intent="create"]').click();
-   await p.locator('#nono-apple-tab-random').click();
    await p.locator('.nono-apple-size-options button').nth(0).click();
    await p.locator('.nono-apple-level-options button').nth(1).click();
    assert.match(await p.locator('.nono-apple-random-summary').innerText(),/작음.*보통/);
@@ -116,9 +115,24 @@ const assert=require('node:assert/strict');
   await p.goto('http://127.0.0.1:'+server.address().port);
   await p.locator('#nono-random-quick-match').waitFor();
   assert.equal(await p.locator('body').getAttribute('data-nono-release'),'coop-preview');
-  for(const selector of ['[data-mode="practice"]','[data-mode="race"]','#nono-community-tab','#nono-shop-tab-top','#nono-theme-open','#nono-apple-tab-select']){
+  for(const selector of ['[data-mode="record"]','#nono-community-tab','#nono-shop-tab-top','#nono-theme-open','#nono-apple-tab-select']){
    assert.equal(await p.locator(selector).first().isVisible(),false,selector+' must remain hidden');
   }
+  for(const [m,title] of [['practice','랜덤 싱글'],['race','랜덤 대결'],['coop','랜덤 협동']]){
+   const tab=p.locator('#nono-workbench-nav [data-mode="'+m+'"]');
+   await tab.click();
+   assert.equal(await tab.getAttribute('aria-pressed'),'true');
+   assert.equal(await p.locator('#setup-heading').innerText(),title);
+   assert.equal(await p.locator('#nono-apple-panel-select').isVisible(),false);
+   assert.equal(await p.locator('#nono-random-quick-match').isVisible(),m!=='practice');
+  }
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+  await p.locator('#nono-workbench-nav [data-mode="practice"]').click();
+  await p.getByRole('button',{name:'새 랜덤 퍼즐 만들기'}).click();
+  await p.waitForFunction(()=>gameIsOpen()&&mode==='practice'&&/^random-/.test(puzzle.id));
+  await p.evaluate(()=>leaveGame());
+  assert.equal(await p.locator('#setup-heading').innerText(),'랜덤 싱글');
+  await p.locator('#nono-workbench-nav [data-mode="coop"]').click();
   await p.locator('button[data-room-intent="join"]').click();
   await p.locator('#public-lobby-code').waitFor();
   await p.locator('button[data-room-intent="create"]').click();
@@ -127,7 +141,7 @@ const assert=require('node:assert/strict');
   await p.screenshot({path:'test-results/random-coop-mobile.png',fullPage:true});
   await p.setViewportSize({width:1440,height:900});
   await p.screenshot({path:'test-results/random-coop-desktop.png',fullPage:true});
-  console.log('PASS co-op release drawer: unavailable menus hidden, random match and invite-code join visible');
+  console.log('PASS random-only release: three launch modes, solo starts, match and invite visible, unavailable menus hidden');
  }finally{
   await browser?.close();
   if(server)await new Promise(ok=>server.close(ok));
