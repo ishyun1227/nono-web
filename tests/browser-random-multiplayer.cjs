@@ -1,0 +1,136 @@
+'use strict';
+// Exercise the actual random launcher in two browser accounts. Never use a live Firebase project.
+const {chromium}=require('playwright');
+const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
+const {ref,set}=require('firebase/database');
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
+const assert=require('node:assert/strict');
+(async()=>{
+ console.log('Starting emulator-backed browser test');
+ const env=await initializeTestEnvironment({projectId:'demo-nono',database:{
+  host:'127.0.0.1',port:9000,rules:fs.readFileSync('database.rules.json','utf8')
+ }});
+ let browser,server;
+ try{
+  console.log('Emulator rules loaded');
+  await env.clearDatabase();
+  const seedId='random-match-fixture-100';
+  await env.withSecurityRulesDisabled(async context=>{
+   await set(ref(context.database(),'randomPuzzleBank/10_보통/'+seedId),
+    {id:seedId,version:6,size:10,difficulty:'보통',seed:100,verified:true});
+  });
+  console.log('Random bank fixture seeded');
+  const root=path.resolve('dist');
+  server=http.createServer((req,res)=>{
+   const name=new URL(req.url,'http://localhost').pathname;
+   if(name==='/firebase-config.js'){
+    res.writeHead(200,{'Content-Type':'text/javascript'});
+    return res.end("window.NONO_FIREBASE_CONFIG={apiKey:'demo-key',projectId:'demo-nono',databaseURL:'https://demo-nono.firebaseio.com',appId:'demo'};window.NONO_FIREBASE_EMULATORS=true;");
+   }
+   const target=path.resolve(root,'.'+(name==='/'?'/index.html':name));
+   if(!target.startsWith(root+path.sep))return res.writeHead(403).end();
+   const types={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.wasm':'application/wasm'};
+   fs.readFile(target,(err,data)=>res.writeHead(err?404:200,{'Content-Type':types[path.extname(target)]||'text/html'}).end(err?'missing':data));
+  });
+  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+  browser=await chromium.launch({headless:true,...(process.env.NONO_CHROMIUM_PATH?{executablePath:process.env.NONO_CHROMIUM_PATH}:{})});
+  const [a,b]=await Promise.all([browser.newContext(),browser.newContext()].map(async pending=>{
+   const ctx=await pending;
+   await ctx.addInitScript(()=>localStorage.setItem('nono-account-intro-v1','1'));
+   await ctx.route(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/firebase-[\w-]+\.js/,route=>
+    route.fulfill({path:path.resolve('node_modules/firebase',route.request().url().split('/').pop()),contentType:'text/javascript'}));
+   const page=await ctx.newPage();page.setDefaultTimeout(20000);
+   page.on('pageerror',e=>console.error('Browser error:',e.message));
+   page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error('Browser:',m.text());});
+   await page.goto('http://127.0.0.1:'+server.address().port);
+   return page;
+  }));
+  for(const [p,user] of [[a,'host'],[b,'guest']]){
+   await p.waitForFunction(()=>window.NONO_AUTH_READY_DETAIL?.auth);
+   await p.evaluate(async user=>{
+    const {auth,sdk}=window.NONO_AUTH_READY_DETAIL;
+    await sdk.createUserWithEmailAndPassword(auth,user+'@example.invalid','only-for-local-emulator');
+   },user);
+   await p.waitForFunction(()=>window.NONO_ACCOUNT?.isSignedIn()===true);
+  }
+  async function openRandom(p,m){
+   await p.locator('[data-mode="'+m+'"]').first().click();
+   await p.locator('button[data-room-intent="create"]').click();
+   await p.locator('#nono-apple-tab-random').click();
+   await p.locator('.nono-apple-size-options button').nth(0).click();
+   await p.locator('.nono-apple-level-options button').nth(1).click();
+   assert.match(await p.locator('.nono-apple-random-summary').innerText(),/작음.*보통/);
+   await p.locator('#nono-random-quick-match').waitFor();
+  }
+  // Reuse a real public race for the selected random size group and difficulty.
+  await Promise.all([openRandom(a,'race'),openRandom(b,'race')]);
+  await a.locator('#nono-random-quick-match').click();
+  await a.waitForURL(/room=/);
+  const room=new URL(a.url()).searchParams.get('room');
+  // Read the listing independently: entering the game precedes publishing it.
+  await b.waitForFunction(code=>Boolean(publicRooms[code]),room);
+  await b.evaluate(()=>{window.NONO_RANDOM_ALLOCATION=Object.freeze({...window.NONO_RANDOM_ALLOCATION,
+     choose(){throw Error('Matching should join before allocating a new puzzle');}
+  });});
+  await b.locator('#nono-random-quick-match').click();
+  await b.waitForURL(/room=/);
+  assert.equal(new URL(b.url()).searchParams.get('room'),room);
+  for(const p of [a,b])await p.waitForFunction(()=>meta?.status==='playing'&&raceStates[currentId()]&&!startingRace&&!settingBoard);
+  const identity=p=>p.evaluate(()=>({id:puzzle.id,rows:puzzle.rows,cols:puzzle.cols,startedAt:meta.startedAt,slot:mySlot}));
+  const h=await identity(a),g=await identity(b);
+  assert.equal(h.id,seedId);assert.notEqual(h.slot,g.slot);delete h.slot;delete g.slot;assert.deepEqual(h,g);
+  await a.evaluate(()=>{
+   const solution=window.NONO_RANDOM_PUZZLES.answerFor(meta.randomSpec);
+   for(let i=0;i<solution.length;i++)if(solution[i]==='1')paint(i,'1',true);
+  });
+  await a.waitForFunction(()=>finished&&finishedAt>0);
+  await b.waitForFunction(()=>Object.values(raceStates).some(s=>s.finishedAt>0));
+  console.log('PASS random quick race: same clues and start time, matching instead of regenerating, winner visible on both clients');
+  await Promise.all([a.evaluate(()=>leaveGame()),b.evaluate(()=>leaveGame())]);
+  await env.clearDatabase();
+  const coopId='random-match-fixture-101';
+  await env.withSecurityRulesDisabled(async context=>{
+   await set(ref(context.database(),'randomPuzzleBank/10_보통/'+coopId),
+    {id:coopId,version:6,size:10,difficulty:'보통',seed:101,verified:true});
+  });
+  await Promise.all([openRandom(a,'coop'),openRandom(b,'coop')]);
+  await a.locator('#nono-random-quick-match').click();await a.waitForURL(/room=/);
+  const sharedRoom=new URL(a.url()).searchParams.get('room');
+  await b.waitForFunction(code=>Boolean(publicRooms[code]),sharedRoom);
+  await b.locator('#nono-random-quick-match').click();await b.waitForURL(/room=/);
+  assert.equal(new URL(b.url()).searchParams.get('room'),sharedRoom);
+  assert.equal((await identity(b)).id,coopId);
+  const black=await a.evaluate(()=>Array.from(window.NONO_RANDOM_PUZZLES.answerFor(meta.randomSpec)).flatMap((v,i)=>v==='1'?[i]:[]));
+  await Promise.all([a.evaluate(i=>paint(i,'1',true),black[0]),b.evaluate(i=>paint(i,'1',true),black[1])]);
+  for(const p of [a,b])await p.waitForFunction(ix=>ix.every(i=>board[i]==='1'),black.slice(0,2));
+  await b.reload();
+  await b.waitForFunction(ix=>roomCode&&ix.every(i=>board?.[i]==='1'),black.slice(0,2));
+  await a.evaluate(ix=>ix.forEach(i=>paint(i,'1',true)),black.slice(2));
+  for(const p of [a,b])await p.waitForFunction(()=>finished&&finishedAt>0);
+  console.log('PASS random quick co-op: same room, shared input, rejoin after reload, shared completion');
+  // Opt in to the live site's release scope on this isolated, unsigned-in context.
+  const preview=await browser.newContext({viewport:{width:390,height:844}});
+  await preview.addInitScript(()=>{window.NONO_COOP_PREVIEW=true;localStorage.setItem('nono-account-intro-v1','1');});
+  await preview.route(/https:\/\/www\.gstatic\.com\/firebasejs\/[\d.]+\/firebase-[\w-]+\.js/,route=>route.fulfill({path:path.resolve('node_modules/firebase',route.request().url().split('/').pop()),contentType:'text/javascript'}));
+  const p=await preview.newPage();
+  await p.goto('http://127.0.0.1:'+server.address().port);
+  await p.locator('#nono-random-quick-match').waitFor();
+  assert.equal(await p.locator('body').getAttribute('data-nono-release'),'coop-preview');
+  for(const selector of ['[data-mode="practice"]','[data-mode="race"]','#nono-community-tab','#nono-shop-tab-top','#nono-theme-open','#nono-apple-tab-select']){
+   assert.equal(await p.locator(selector).first().isVisible(),false,selector+' must remain hidden');
+  }
+  await p.locator('button[data-room-intent="join"]').click();
+  await p.locator('#public-lobby-code').waitFor();
+  await p.locator('button[data-room-intent="create"]').click();
+  await p.locator('#nono-random-quick-match').waitFor();
+  await fs.promises.mkdir('test-results',{recursive:true});
+  await p.screenshot({path:'test-results/random-coop-mobile.png',fullPage:true});
+  await p.setViewportSize({width:1440,height:900});
+  await p.screenshot({path:'test-results/random-coop-desktop.png',fullPage:true});
+  console.log('PASS co-op release drawer: unavailable menus hidden, random match and invite-code join visible');
+ }finally{
+  await browser?.close();
+  if(server)await new Promise(ok=>server.close(ok));
+  await env.cleanup();
+ }
+})().catch(e=>{console.error(e);process.exitCode=1;});

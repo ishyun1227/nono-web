@@ -51,7 +51,7 @@ function syncHeroText(theme){
 }
 
 function applyTheme(id){
-  const theme=byId[id]?id:'neon';
+  const theme=!window.NONO_COOP_PREVIEW&&byId[id]?id:'neon';
   document.body.dataset.nonoTheme=theme;
   document.documentElement.dataset.nonoTheme=theme;
   document.documentElement.style.colorScheme=theme==='pastel'?'light':'dark';
@@ -101,7 +101,7 @@ openButton.textContent='🛍 상점';
 openButton.title='테마, 포인트 충전, 프리미엄 상점';
 openButton.setAttribute('aria-haspopup','dialog');
 function openTheme(){
-  if(modal)return;
+  if(window.NONO_COOP_PREVIEW||modal)return;
   previousTheme=activeTheme;selection=activeTheme;
   modal=document.createElement('div');modal.className='nono-theme-overlay';modal.id='nono-theme-overlay';
   const panel=document.createElement('section');

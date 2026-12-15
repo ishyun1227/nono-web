@@ -8,6 +8,11 @@ on:
       - settings.js
       - tests/multiplayer.cjs
       - tests/browser-multiplayer.cjs
+      - tests/browser-random-multiplayer.cjs
+      - apple-home.js
+      - apple-home.css
+      - community.js
+      - themes.js
       - .github/workflows/multiplayer-delta.yml
   workflow_dispatch:
 jobs:
@@ -28,3 +33,4 @@ jobs:
       - run: npm run test:multiplayer
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:random:multiplayer

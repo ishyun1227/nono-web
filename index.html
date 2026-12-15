@@ -78,6 +78,12 @@
     var key='nono-theme-session-trial-v1';
     var supported=['neon','aurora','pastel','retro','forest','arcade','library','enchanted','cosmos','terminal'];
     var current='neon';
+    // Existing features stay intact; expose only the current public preview.
+    if(typeof window.NONO_COOP_PREVIEW!=='boolean'){
+      var live='nono-web.ishyun1227.workers.dev';
+      window.NONO_COOP_PREVIEW=location.hostname===live||location.hostname.endsWith('-'+live);
+    }
+    if(window.NONO_COOP_PREVIEW)document.body.dataset.nonoRelease='coop-preview';
     try{
       var saved=sessionStorage.getItem(key);
       var owned=localStorage.getItem('nono-theme-owned-selection-v1');
@@ -85,6 +91,7 @@
       if(supported.indexOf(saved)!==-1)current=saved;
       else if(supported.indexOf(owned)!==-1&&(owned==='neon'||(wallet&&Array.isArray(wallet.ownedThemes)&&wallet.ownedThemes.includes(owned))))current=owned;
     }catch(_error){}
+    if(window.NONO_COOP_PREVIEW)current='neon';
     document.body.dataset.nonoTheme=current;
     document.documentElement.dataset.nonoTheme=current;
     document.documentElement.style.colorScheme=current==='pastel'?'light':'dark';
@@ -267,7 +274,7 @@ const escapeHTML=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>
 const modes={practice:['혼자 풀기','퍼즐을 골라 바로 시작해 보세요.'],race:['실시간 대결','방을 만들고 2~4명이 함께 시작합니다.'],coop:['실시간 협동','초대 링크로 같은 판을 함께 풀어 보세요.'],record:['기록 경쟁','퍼즐별 최단 시간에 도전합니다.']};
 const onlineReady=()=>Boolean(database&&currentUser);
 let resumeHub=null;
-let database=null,currentUser=null,mode='practice',puzzle=PUZZLES[0],roomCode=null,meta=null,players={},raceStates={},raceMoveBoards={},roomBoard=null;
+let database=null,currentUser=null,mode=window.NONO_COOP_PREVIEW?'coop':'practice',puzzle=PUZZLES[0],roomCode=null,meta=null,players={},raceStates={},raceMoveBoards={},roomBoard=null;
 let board=emptyBoard(puzzle),selected=0,tool='1',startedAt=0,finishedAt=0,finished=false,changes=0,finishing=false;
 let unsubscribe=[],pointerDown=false,dragTool='1',busyRoom=false,settingBoard=false,startingRace=false,startingAlone=false;
 let undoStack=[],redoStack=[],homeRankUnsub=null;
@@ -308,6 +315,7 @@ function firebaseError(e){console.error(e);toast(e?.code==='PERMISSION_DENIED'||
 function gameIsOpen(){return !$('game').classList.contains('hidden');}
 function selectedHomePuzzle(){return PUZZLES.find(p=>p.id===$('puzzle').value)||null;}
 function setMode(next){
+  if(window.NONO_COOP_PREVIEW&&!roomCode&&!gameIsOpen()&&next!=='coop')return;
   // Persist the old board under its own mode and ID before changing modes.
   if((startingAlone||busyRoom||busyMatch)&&next!==mode)return;
   if(next!==mode&&gameIsOpen())leaveGame();
@@ -394,7 +402,7 @@ function initHome(){
   $('board').addEventListener('contextmenu',e=>e.preventDefault());
   document.addEventListener('pointerup',()=>pointerDown=false);
   document.addEventListener('keydown',handleKeyboard);
-  attachNavigation();setMode('practice');refreshHomepageScores();
+  attachNavigation();setMode(window.NONO_COOP_PREVIEW?'coop':'practice');refreshHomepageScores();
 }
 function updateToolButtons(){for(const [id,val] of [['tool-fill','1'],['tool-cross','2'],['tool-clear','0']]){$(id).classList.toggle('primary',tool===val);}}
 function showGame(){
@@ -420,6 +428,7 @@ async function leaveGame(){
   $('game').classList.add('hidden');$('home-view').classList.remove('hidden');refreshHomepageScores();window.scrollTo({top:0,behavior:'instant'});
   // Keep the old board and selection separate even if a hidden home control changed.
   const next=selectedHomePuzzle();if(next)puzzle=next;
+  if(window.NONO_COOP_PREVIEW)setMode('coop');
   window.dispatchEvent(new Event('nono:game-left'));
   resumeHub?.refresh();
   if(oldRoom&&onlineReady()){try{const presence=ref(database,`rooms/${oldRoom}/players/${oldSlot}`);await onDisconnect(presence).cancel();await remove(presence);}catch(e){console.warn('퇴장 정리 실패',e);}}
@@ -574,6 +583,7 @@ function renderPublicLobby(){
   }
   const entries=Object.entries(publicRooms)
     .filter(([code,item])=>/^[A-HJ-NP-Z2-9]{6}$/.test(code)&&item&&item.mode===mode&&
+      (!window.NONO_COOP_PREVIEW||/^random-/.test(item.puzzleId||''))&&
       (PUZZLES.some(p=>p.id===item.puzzleId)||/^random-[a-z0-9-]{1,85}$/.test(item.puzzleId||''))&&item.host!==currentId()&&(item.mode==='coop'||publicCounts[code]!==4)&&!publicSolved[code])
     .sort((a,b)=>b[1].createdAt-a[1].createdAt).slice(0,12);
   message.textContent=entries.length?'참여 가능한 '+(mode==='race'?'대결':'협동')+' 방 '+entries.length+'개':'공개 방이 없어요. 빠른 매칭으로 첫 방을 열어보세요.';
@@ -647,6 +657,54 @@ async function quickMatch(){
   }catch(error){firebaseError(error);}
   finally{busyMatch=false;$('quick-match').disabled=false;}
 }
+// Match the random request itself, not the curated puzzle selected elsewhere.
+async function quickMatchRandom({group,difficulty,isCurrent=()=>true}={}){
+  if(busyMatch||busyRoom||startingAlone||gameIsOpen()||!['race','coop'].includes(mode))return false;
+  if(!onlineReady()){toast('온라인 연결 후 빠른 매칭을 이용할 수 있어요.');return false;}
+  if(!window.NONO_ACCOUNT?.require())return false;
+  const allocation=window.NONO_RANDOM_ALLOCATION,sizes=allocation?.groupSizes?.[group];
+  if(!sizes||!['쉬움','보통','어려움','전문가'].includes(difficulty))return false;
+  const requestedMode=mode,uid=currentId();
+  const stillCurrent=()=>isCurrent()&&onlineReady()&&currentId()===uid&&mode===requestedMode&&!gameIsOpen();
+  const candidates=async()=>{
+    // Use a distinct bounded query so Firebase does not synchronously reuse
+    // the home list's in-memory result just before its next realtime event.
+    const snap=await get(query(ref(database,'publicRooms'),orderByChild('createdAt'),limitToLast(29)));
+    return Object.entries({...publicRooms,...(snap.val()||{})}).filter(([code,entry])=>
+      /^[A-HJ-NP-Z2-9]{6}$/.test(code)&&entry?.mode===requestedMode&&entry.host!==uid&&
+      sizes.includes(entry.size)&&entry.difficulty===difficulty&&/^random-[a-z0-9-]{1,85}$/.test(entry.puzzleId||'')&&
+      Number.isFinite(entry.createdAt)&&!publicSolved[code]&&
+      (requestedMode!=='race'||(publicCounts[code]!==4&&entry.createdAt>serverNow()-7200000)))
+      .sort((a,b)=>a[1].createdAt-b[1].createdAt);
+  };
+  const tryJoin=async entries=>{
+    for(const [code] of entries){
+      if(!stillCurrent())return false;
+      if(await enterRoom(code,{randomMatch:{requestedMode,sizes,difficulty,stillCurrent}}))return true;
+    }
+    return false;
+  };
+  busyMatch=true;
+  try{
+    if(await tryJoin(await candidates()))return true;
+    if(!stillCurrent())return false;
+    const {puzzle:selected,source}=await allocation.choose({group,difficulty,localPuzzles:PUZZLES});
+    // A compatible room may have appeared during puzzle allocation.
+    if(!stillCurrent())return false;
+    if(await tryJoin(await candidates()))return true;
+    if(!stillCurrent())return false;
+    if(source==='bank')try{window.NONO_RANDOM_PUZZLES.register(selected);}catch(error){console.warn('공용 퍼즐 로컬 캐시 저장 실패',error);}
+    const index=PUZZLES.findIndex(p=>p.id===selected.id);
+    if(index<0)PUZZLES.push(selected);else PUZZLES[index]=selected;
+    if(!Array.from($('puzzle').options).some(o=>o.value===selected.id)){
+      const option=document.createElement('option');option.value=selected.id;option.textContent=selected.name+' · '+selected.difficulty;$('puzzle').append(option);
+    }
+    const created=await createRoom({publicRoom:true,autoMatch:true,requireUnseen:true,puzzleId:selected.id});
+    if(created&&publicHosted)toast(requestedMode==='race'?'대결 상대를 기다리는 중이에요.':'공개 협동 방이 열렸어요.');
+    return created;
+  }catch(error){firebaseError(error);return false;}
+  finally{busyMatch=false;}
+}
 async function createRoom(options={}){if(busyRoom)return;if(!onlineReady()){toast('멀티플레이를 사용하려면 먼저 Firebase를 연결해야 해요.');return;}if(!window.NONO_ACCOUNT?.require())return false;if(!['race','coop'].includes(mode))return false;const requested=options.puzzleId?PUZZLES.find(p=>p.id===options.puzzleId):selectedHomePuzzle();if(!requested){toast('퍼즐을 선택해 주세요.');return false;}puzzle=requested;if(puzzle.size>=30&&!puzzle.generated){toast('큰 그림 퍼즐은 현재 혼자 풀기에서만 지원해요.');return false;}if(options.requireUnseen===true&&puzzle.generated&&window.NONO_COMPLETED_PUZZLES?.has(puzzle.id)){toast('이미 완료한 랜덤 퍼즐입니다. 새 랜덤 퍼즐을 받아 주세요.');return false;}const makePublic=typeof options.publicRoom==='boolean'?options.publicRoom:Boolean($('public-room-toggle')?.checked);const autoMatch=options.autoMatch===true;busyRoom=true;try{
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';for(const value of crypto.getRandomValues(new Uint8Array(6)))code+=chars[value%chars.length];
   const randomSpec=puzzle.generated?{version:puzzle.designVersion||1,size:puzzle.size,seed:puzzle.seed,difficulty:puzzle.difficulty}:null;
@@ -690,20 +748,34 @@ function ensureRoomPuzzle(info){
   try{api.register(item);}catch(error){console.warn('랜덤 퍼즐 로컬 저장 실패 (현재 방 플레이는 가능)',error);}
   return item;
 }
-async function enterRoom(code){if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){toast('6자리 방 코드를 확인해 주세요.');return;}if(!onlineReady()){toast('Firebase가 연결되지 않았어요.');return;}if(!window.NONO_ACCOUNT?.require())return;
+async function enterRoom(code,options={}){if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){toast('6자리 방 코드를 확인해 주세요.');return;}if(!onlineReady()){toast('Firebase가 연결되지 않았어요.');return;}if(!window.NONO_ACCOUNT?.require())return;
   try{
-    const snap=await get(ref(database,`rooms/${code}/meta`));if(!snap.exists()){toast('존재하지 않는 방이에요.');return;}
-    const info=snap.val(),p=ensureRoomPuzzle(info);if(!p){toast('지원하지 않는 퍼즐이에요.');return;}
+    const match=options.randomMatch, snap=await get(ref(database,`rooms/${code}/meta`));if(!snap.exists()){if(!match)toast('존재하지 않는 방이에요.');return;}
+    const info=snap.val();
+    if(match){
+      if(!match.stillCurrent()||info.mode!==match.requestedMode||info.randomFresh!==true||info.randomSpec?.version!==6||
+         !match.sizes.includes(info.size)||info.randomSpec.difficulty!==match.difficulty||
+         (info.mode==='race'&&info.status!=='lobby')||
+         (info.mode==='coop'&&info.status!=='playing'))return false;
+    }
+    const p=ensureRoomPuzzle(info);if(!p){if(!match)toast('지원하지 않는 퍼즐이에요.');return;}
+    if(match&&info.mode==='coop'){
+      const data=(await get(ref(database,`rooms/${code}/${info.format===2?'coopMoves':'board'}`))).val();
+      const cells=info.format===2?applyMoveLog(data,p):typeof data==='string'?data.split(''):null;
+      if(cells&&isSolved(cells,p))return false;
+    }
     if(info.randomFresh===true&&info.randomSpec&&window.NONO_COMPLETED_PUZZLES){
       // The room creator selects a fresh puzzle for themselves. Each joiner
       // must separately confirm it has not been completed on their account.
       await window.NONO_COMPLETED_PUZZLES.ready();
       if(window.NONO_COMPLETED_PUZZLES.has(info.puzzleId)){
-        toast('이미 완료한 랜덤 퍼즐입니다. 다른 방에서 새 퍼즐을 선택해 주세요.');return;
+        if(!match)toast('이미 완료한 랜덤 퍼즐입니다. 다른 방에서 새 퍼즐을 선택해 주세요.');return;
       }
     }
+    if(match&&!match.stillCurrent())return false;
     if(roomCode&&roomCode!==code)await leaveGame();
     const members=(await get(ref(database,`rooms/${code}/players`))).val()||{};
+    if(match&&!match.stillCurrent())return false;
     const existing=Object.keys(members).find(slot=>members[slot]?.uid===currentId());
     let claimed=info.mode==='coop'?currentId():existing;
     if(info.mode==='coop'){
@@ -718,7 +790,7 @@ async function enterRoom(code){if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){toast('6자
         try{const result=await runTransaction(target,current=>current?undefined:{uid:currentId(),name:nickname(),joinedAt:serverTimestamp()});if(result.committed){claimed=slot;break;}}catch(e){if(e.code!=='PERMISSION_DENIED')throw e;}
       }
     }
-    if(claimed===undefined){toast('방이 가득 찼거나 이미 시작된 대결이에요.');return;}
+    if(claimed===undefined){if(!match)toast('방이 가득 찼거나 이미 시작된 대결이에요.');return;}
     mySlot=claimed;await onDisconnect(ref(database,`rooms/${code}/players/${mySlot}`)).remove();
     if(info.mode==='coop'){
       set(ref(database,`userRooms/${currentId()}/${code}`),true).catch(error=>console.warn('협동 저장 목록 등록 실패: Firebase 규칙을 확인하세요',error));
@@ -833,7 +905,7 @@ function installResume(){
   const view=document.createElement('section');
   view.id='nono-resume-view';view.className='card';view.hidden=true;
   view.innerHTML=[
-    '<div class="nono-resume-heading"><div><h2>이어서 풀기</h2><p>혼자 풀기 · 대결 · 협동의 진행 중 퍼즐</p></div><span id="nono-resume-total"></span></div>',
+    '<div class="nono-resume-heading"><div><h2>이어서 풀기</h2><p>'+ (window.NONO_COOP_PREVIEW?'진행 중인 랜덤 협동 퍼즐':'혼자 풀기 · 대결 · 협동의 진행 중 퍼즐') +'</p></div><span id="nono-resume-total"></span></div>',
     '<div class="nono-resume-summary" aria-label="모드별 진행 중 퍼즐">',
     '<span id="nono-resume-solo-count">혼자 풀기 0</span>',
     '<span id="nono-resume-race-count">대결 0</span>',
@@ -868,7 +940,8 @@ function installResume(){
       const p=puzzleOf(item.puzzleId);
       return p&&Number.isFinite(item.time)?{kind:'race',code:item.code,id:p.id,p,size:p.size,time:Math.max(Number(visit[item.code])||0,item.time),progress:Number(item.progress)||0,board:racePreviewBoards.get(item.code)||''}:null;
     }).filter(Boolean);
-    return [...solo(),...shared,...races].sort((a,b)=>b.time-a.time).slice(0,5);
+    const items=window.NONO_COOP_PREVIEW?shared.filter(item=>/^random-/.test(item.id)):[...solo(),...shared,...races];
+    return items.sort((a,b)=>b.time-a.time).slice(0,5);
   }
   function render(){
     const list=choices();

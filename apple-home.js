@@ -21,7 +21,7 @@ const catalog=()=>typeof PUZZLES!=='undefined'?PUZZLES.filter(p=>p&&p.id&&!p.siz
 const supportsMode=p=>mode()==='practice'||(p.generated&&(mode()==='race'||mode()==='coop'))||(!p.trialOnly&&p.size<30);
 const inGroup=p=>p.size>=sizeGroups[state.group].min&&p.size<=sizeGroups[state.group].max;
 const eligible=p=>inGroup(p)&&difficultyOf(p)===state.level&&supportsMode(p);
-const state={group:0,level:'보통',view:'select',roomIntent:'create',roomIntentRevision:0,randomRequest:0,lastMode:null};
+const state={group:0,level:'보통',view:window.NONO_COOP_PREVIEW?'random':'select',roomIntent:'create',roomIntentRevision:0,randomRequest:0,lastMode:null};
 const origin=$('nono-mode-origin');
 const navigation=$('nono-workbench-nav');
 /* Resume stays below the mode cards; no separate top navigation tab. */
@@ -201,8 +201,10 @@ function render(autoSelect=false){
   const heading=$('setup-heading'),description=$('setup-description');
   const titles={practice:'새 퍼즐',race:'대결',coop:'협동',record:'기록 도전'};
   start.textContent=m==='record'?'기록 도전 →':'퍼즐 시작 →';
-  if(heading&&heading.textContent!==titles[m])heading.textContent=titles[m];
-  if(description)description.textContent='';
+  const title=window.NONO_COOP_PREVIEW?'랜덤 협동':titles[m];
+  if(heading&&heading.textContent!==title)heading.textContent=title;
+  if(description)description.textContent=window.NONO_COOP_PREVIEW?'같은 퍼즐판을 함께 채워요.':'';
+  if(window.NONO_COOP_PREVIEW)state.view='random';
   if(joining)return;
   const all=catalog();
   const allowed=all.filter(supportsMode);
@@ -290,6 +292,20 @@ function render(autoSelect=false){
     make.classList.add('nono-apple-random-generate');
     make.textContent=mode()==='practice'?'새 랜덤 퍼즐 만들기':'랜덤 퍼즐로 방 만들기';
     randomSlot.append(make);
+    if(m==='race'||m==='coop'){
+      const match=makeButton('⚡ 빠른 매칭',false,false,async()=>{
+        if(busyMatch||busyRoom)return;
+        const group=state.group,difficulty=state.level,revision=state.roomIntentRevision,request=++state.randomRequest;
+        const isCurrent=()=>request===state.randomRequest&&state.view==='random'&&neon()&&
+          state.group===group&&state.level===difficulty&&state.roomIntentRevision===revision&&state.roomIntent==='create';
+        make.disabled=true;match.disabled=true;match.textContent='상대 찾는 중…';
+        try{await quickMatchRandom({group,difficulty,isCurrent});}
+        finally{if(!gameIsOpen())render();}
+      });
+      match.classList.add('nono-apple-random-generate');
+      match.id='nono-random-quick-match';
+      randomSlot.append(match);
+    }
   }
   if(!choices.length){
     const msg=document.createElement('p');msg.className='nono-apple-empty';

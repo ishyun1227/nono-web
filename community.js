@@ -124,6 +124,7 @@ function close(){
  mounted=false;clearAnimations();
 }
 function open(){
+ if(window.NONO_COOP_PREVIEW)return;
  if(document.body.dataset.nonoTheme!=='neon'||!document.getElementById('game')?.classList.contains('hidden'))return;
  root.hidden=false;document.body.classList.add('nono-social-open');home.classList.add('nono-social-view');
  community.setAttribute('aria-expanded','true');community.classList.add('is-current');
