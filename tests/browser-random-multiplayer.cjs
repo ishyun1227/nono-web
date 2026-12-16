@@ -64,16 +64,31 @@ const assert=require('node:assert/strict');
   // Reuse a real public race for the selected random size group and difficulty.
   await Promise.all([openRandom(a,'race'),openRandom(b,'race')]);
   await a.locator('#nono-random-quick-match').click();
-  await a.waitForURL(/room=/);
-  const room=new URL(a.url()).searchParams.get('room');
-  // Read the listing independently: entering the game precedes publishing it.
+  await a.setViewportSize({width:390,height:844});
+  await a.waitForFunction(()=>randomWait?.code&&mode==='practice'&&gameIsOpen()&&puzzle.id!==randomWait.puzzleId);
+  const room=await a.evaluate(()=>randomWait.code);
+  assert.equal(new URL(a.url()).searchParams.has('room'),false);
+  const soloId=await a.evaluate(()=>puzzle.id);
+  await a.locator('#board .cell').nth(0).click();
+  await a.waitForFunction(()=>board[0]==='1');
+  await a.locator('#random-wait-cancel').waitFor();
+  assert.equal(await a.evaluate(()=>document.documentElement.scrollWidth),390);
+  // The public waiting room is joinable while its host is actively playing solo.
   await b.waitForFunction(code=>Boolean(publicRooms[code]),room);
-  await b.evaluate(()=>{window.NONO_RANDOM_ALLOCATION=Object.freeze({...window.NONO_RANDOM_ALLOCATION,
+  await b.evaluate(()=>{window.originalAllocator=window.NONO_RANDOM_ALLOCATION;window.NONO_RANDOM_ALLOCATION=Object.freeze({...window.NONO_RANDOM_ALLOCATION,
      choose(){throw Error('Matching should join before allocating a new puzzle');}
   });});
   await b.locator('#nono-random-quick-match').click();
   await b.waitForURL(/room=/);
+  await b.evaluate(()=>{window.NONO_RANDOM_ALLOCATION=window.originalAllocator;});
   assert.equal(new URL(b.url()).searchParams.get('room'),room);
+  await a.locator('#random-wait-join').waitFor();
+  await a.waitForFunction(()=>mode==='practice'&&board[0]==='1');
+  await a.locator('#random-wait-join').click();
+  await a.waitForURL(/room=/);
+  assert.equal(new URL(a.url()).searchParams.get('room'),room);
+  const saved=await a.evaluate(id=>JSON.parse(storage.getItem('nono-web-puzzle-v1:'+id)),soloId);
+  assert.equal(saved.board[0],'1');
   for(const p of [a,b])await p.waitForFunction(()=>meta?.status==='playing'&&raceStates[currentId()]&&!startingRace&&!settingBoard);
   const identity=p=>p.evaluate(()=>({id:puzzle.id,rows:puzzle.rows,cols:puzzle.cols,startedAt:meta.startedAt,slot:mySlot}));
   const h=await identity(a),g=await identity(b);
@@ -86,18 +101,47 @@ const assert=require('node:assert/strict');
   await b.waitForFunction(()=>Object.values(raceStates).some(s=>s.finishedAt>0));
   console.log('PASS random quick race: same clues and start time, matching instead of regenerating, winner visible on both clients');
   await Promise.all([a.evaluate(()=>leaveGame()),b.evaluate(()=>leaveGame())]);
+  await a.locator('[data-nono-resume-puzzle-id="'+soloId+'"] .nono-resume-continue').click();
+  await a.waitForFunction(id=>gameIsOpen()&&mode==='practice'&&puzzle.id===id&&board[0]==='1',soloId);
+  await a.evaluate(()=>leaveGame());
   await env.clearDatabase();
   const coopId='random-match-fixture-101';
   await env.withSecurityRulesDisabled(async context=>{
    await set(ref(context.database(),'randomPuzzleBank/10_보통/'+coopId),
     {id:coopId,version:6,size:10,difficulty:'보통',seed:101,verified:true});
   });
+  await Promise.all([openRandom(a,'race'),openRandom(b,'race')]);
+  await a.locator('#nono-random-quick-match').click();
+  await a.waitForFunction(()=>randomWait?.code&&mode==='practice'&&gameIsOpen());
+  const canceledAfterJoin=await a.evaluate(()=>randomWait.code);
+  await b.waitForFunction(code=>Boolean(publicRooms[code]),canceledAfterJoin);
+  await b.locator('#nono-random-quick-match').click();
+  await b.waitForURL(/room=/);
+  await a.locator('#random-wait-join').waitFor();
+  await a.locator('#random-wait-cancel').click();
+  await b.waitForFunction(()=>!roomCode&&!gameIsOpen());
+  await a.evaluate(()=>leaveGame());
+  console.log('PASS waiting race cancellation: opponent returns home rather than waiting in a closed lobby');
   await Promise.all([openRandom(a,'coop'),openRandom(b,'coop')]);
-  await a.locator('#nono-random-quick-match').click();await a.waitForURL(/room=/);
-  const sharedRoom=new URL(a.url()).searchParams.get('room');
+  // Cancel while playing: remove the listing and preserve the live solo board.
+  await a.locator('#nono-random-quick-match').click();
+  await a.waitForFunction(()=>randomWait?.code&&gameIsOpen()&&mode==='practice');
+  const canceledRoom=await a.evaluate(()=>randomWait.code);
+  await b.waitForFunction(code=>Boolean(publicRooms[code]),canceledRoom);
+  await a.locator('#board .cell').nth(0).click();
+  await a.locator('#random-wait-cancel').click();
+  await b.waitForFunction(code=>!publicRooms[code],canceledRoom);
+  assert.equal(await a.evaluate(()=>gameIsOpen()&&mode==='practice'&&board[0]==='1'),true);
+  await a.evaluate(()=>leaveGame());
+  await openRandom(a,'coop');
+  await a.locator('#nono-random-quick-match').click();
+  await a.waitForFunction(()=>randomWait?.code&&gameIsOpen()&&mode==='practice');
+  const sharedRoom=await a.evaluate(()=>randomWait.code);
   await b.waitForFunction(code=>Boolean(publicRooms[code]),sharedRoom);
   await b.locator('#nono-random-quick-match').click();await b.waitForURL(/room=/);
   assert.equal(new URL(b.url()).searchParams.get('room'),sharedRoom);
+  await a.locator('#random-wait-join').click();await a.waitForURL(/room=/);
+  assert.equal(new URL(a.url()).searchParams.get('room'),sharedRoom);
   assert.equal((await identity(b)).id,coopId);
   const black=await a.evaluate(()=>Array.from(window.NONO_RANDOM_PUZZLES.answerFor(meta.randomSpec)).flatMap((v,i)=>v==='1'?[i]:[]));
   await Promise.all([a.evaluate(i=>paint(i,'1',true),black[0]),b.evaluate(i=>paint(i,'1',true),black[1])]);

@@ -325,7 +325,7 @@ function render(autoSelect=false){
         const isCurrent=()=>request===state.randomRequest&&state.view==='random'&&neon()&&
           mode()===m&&state.group===group&&state.level===difficulty&&state.roomIntentRevision===revision&&state.roomIntent==='create';
         make.disabled=true;match.disabled=true;match.textContent='상대 찾는 중…';
-        try{await quickMatchRandom({group,difficulty,isCurrent});}
+        try{await quickMatchRandom({group,difficulty,isCurrent,waitWithSolo:true});}
         finally{if(!gameIsOpen())render();}
       });
       match.classList.add('nono-apple-random-generate');

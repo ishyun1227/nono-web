@@ -95,7 +95,7 @@ async function requestRestockIfLow(candidates,sizes,difficulty,completed){
     }
   }
 }
-async function choose({group,difficulty,localPuzzles=[]}={}){
+async function choose({group,difficulty,localPuzzles=[],excludeIds=[]}={}){
   const api=root.NONO_RANDOM_PUZZLES;
   const completion=root.NONO_COMPLETED_PUZZLES;
   const sizes=groupSizes[group];
@@ -110,7 +110,7 @@ async function choose({group,difficulty,localPuzzles=[]}={}){
   // temporary allocation blocklist, never written to completed history.
   const pending=await root.NONO_RANDOM_IN_PROGRESS?.all?.()||[];
   const blocked=Object.assign(Object.create(null),done);
-  for(const id of pending)
+  for(const id of [...pending,...excludeIds])
     if(typeof id==='string'&&idPattern.test(id))blocked[id]=true;
   const cloud=await cloudCandidates(sizes,difficulty,api);
   // Keep only the current account's latest bank snapshot so the 90th
