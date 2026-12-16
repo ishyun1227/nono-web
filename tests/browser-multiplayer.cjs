@@ -185,8 +185,15 @@ async function main(){
   assert.equal(other.generated,true);
   const visibility=await b.evaluate(async code=>{try{await get(ref(database,'roomAnswers/'+code));return 'READABLE';}catch{return 'DENIED';}},generatedCode);
   assert.equal(visibility,'DENIED','Private generated answer must remain inaccessible');
+  // Overview belongs to an active board, never to the lobby or its Start button.
+  await a.keyboard.press('Tab');
+  assert.equal(await a.locator('#nono-overview').isVisible(),false);
   await a.click('#start-race');
   for(const page of [a,b])await page.waitForFunction(()=>meta?.status==='playing'&&!startingRace&&!settingBoard&&raceStates[currentId()]);
+  await a.keyboard.press('Tab');
+  await a.locator('#nono-overview').waitFor({state:'visible'});
+  await a.keyboard.press('Escape');
+  await a.locator('#nono-overview').waitFor({state:'hidden'});
   await a.evaluate(answer=>{for(let i=0;i<answer.length;i++)if(answer[i]==='1')paint(i,'1',true);},generated.answer);
   await a.waitForFunction(()=>finished&&finishedAt>0,{timeout:20000});
   await b.waitForFunction(()=>Object.values(raceStates).some(s=>s.finishedAt>0),{timeout:20000});
