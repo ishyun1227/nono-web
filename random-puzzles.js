@@ -7,6 +7,33 @@
 const KEY='nono-random-puzzles-v1',LEVELS=['쉬움','보통','어려움','전문가'],LIMIT=100;
 function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296;};}
 function clues(bits){const a=[];let run=0;for(const bit of bits){if(bit)run++;else if(run){a.push(run);run=0;}}if(run)a.push(run);return a.length?a:[0];}
+// Prefer fewer single-cell black runs without changing any existing seed's answer.
+const ONE_CLUE_TARGET=.45, ONE_CLUE_SAMPLE=8;
+function oneClueRatio(puzzle){
+  let ones=0,total=0;
+  for(const line of [...(puzzle?.rows||[]),...(puzzle?.cols||[])])
+    for(const clue of line)if(clue>0){total++;if(clue===1)ones++;}
+  return total?ones/total:null;
+}
+function preferClueCandidate(next,{maxCandidates=ONE_CLUE_SAMPLE,deadline=Infinity}={}){
+  let best=null,bestRatio=Infinity;
+  for(let i=0;i<maxCandidates&&Date.now()<deadline;i++){
+    const candidate=next();
+    if(!candidate)break;
+    const ratio=oneClueRatio(candidate);
+    if(!best||ratio!==null&&ratio<bestRatio){best=candidate;bestRatio=ratio??Infinity;}
+    if(bestRatio<=ONE_CLUE_TARGET)break;
+  }
+  return best;
+}
+function preferredClueSpec(spec,nextSeed,deadline=Infinity){
+  let first=true;
+  return preferClueCandidate(()=>{
+    const candidate={...spec,seed:first?spec.seed:nextSeed()};
+    first=false;
+    return fromSpec(candidate);
+  },{deadline});
+}
 function validSpec(value){
   return !!value&&Number.isInteger(value.size)&&value.size>=5&&value.size<=100&&
     LEVELS.includes(value.difficulty)&&Number.isInteger(value.seed)&&value.seed>=0&&value.seed<=4294967295;
@@ -377,13 +404,16 @@ async function generateAsync({size,difficulty,seed,maxMs=5000}){
       const remaining=until-Date.now();
       if(remaining<=0)break;
       const candidateSeed=attempt===0?seed:Math.floor(random()*4294967296);
-      const spec={size,difficulty,seed:candidateSeed,version:6};
-      const candidate=fromSpec(spec),mask=answerFor(spec);
+      const selected=preferredClueSpec({size,difficulty,seed:candidateSeed,version:6},
+        ()=>Math.floor(random()*4294967296),until);
+      if(!selected||Date.now()>=until)break;
+      const spec={size,difficulty,seed:selected.seed,version:6};
+      const candidate=selected,mask=answerFor(spec);
       const verdict=await checkWithWorker(worker,candidate,mask,attempt+1,Math.max(1,until-Date.now()));
       if(verdict.status==='unique'){
         // Do not approve results delivered after the overall time limit.
         if(Date.now()>until)break;
-        return register({...fromSpec({...spec,id:'random-'+Date.now().toString(36)+'-'+candidateSeed.toString(36)}),verified:true});
+        return register({...fromSpec({...spec,id:'random-'+Date.now().toString(36)+'-'+spec.seed.toString(36)}),verified:true});
       }
       if(verdict.status==='error'||verdict.status==='invalid')
         throw Error('전문 유일해 검사 오류: '+(verdict.reason||'잘못된 제약조건'));
@@ -437,7 +467,7 @@ async function solveAsync(puzzle,{maxMs=10000,captureTrace=false}={}){
   // A SAT solution is not unique certification, even when it solves 100%.
   return {...result,uniqueness:'not_checked'};
 }
-const api={generate,generateAsync,solveAsync,restore,register,fromSpec,answerFor,validSpec,LEVELS};
+const api={generate,generateAsync,solveAsync,restore,register,fromSpec,answerFor,validSpec,oneClueRatio,preferClueCandidate,preferredClueSpec,LEVELS};
 root.NONO_RANDOM_PUZZLES=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
