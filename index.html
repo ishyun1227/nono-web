@@ -17,6 +17,7 @@
 
 #random-wait-strip{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 auto 12px;max-width:900px;padding:7px 10px;border:1px solid currentColor;border-radius:8px;font-size:13px}
 #random-wait-status{flex:1 1 125px}
+#lobby.quick-accept #copy-invite,#lobby.quick-accept #lobby-code,#lobby.quick-accept>.muted{display:none}
 #random-wait-strip button{min-height:38px;padding:5px 10px}
 </style>
 <link rel="stylesheet" href="./themes.css?v=2" />
@@ -116,7 +117,7 @@
           <button id="random-wait-cancel" class="button outline" type="button">매칭 취소</button>
         </div>
         <div class="game-header"><div><button id="leave-game" class="text-button" type="button">← 돌아가기</button><h1 id="game-title">퍼즐</h1><div id="game-subtitle" class="game-crumb"></div></div><div class="game-quick"><button id="copy-room-header" class="button outline hidden" type="button">초대 링크 복사</button><span class="game-mode-badge" id="game-mode-badge">혼자 풀기</span></div></div>
-        <div id="lobby" class="lobby card hidden"><span class="eyebrow">대결 대기실</span><h2>친구가 입장하면 시작할 수 있어요.</h2><p id="lobby-code"></p><div id="lobby-players"></div><div class="lobby-actions"><button id="copy-invite" class="button outline" type="button">초대 링크 복사</button><button id="start-race" class="button primary" type="button">대결 시작</button></div><p class="muted">2~4명이 참가할 수 있습니다.</p></div>
+        <div id="lobby" class="lobby card hidden"><span class="eyebrow">대결 대기실</span><h2>친구가 입장하면 시작할 수 있어요.</h2><p id="lobby-code"></p><div id="lobby-players"></div><div class="lobby-actions"><button id="copy-invite" class="button outline" type="button">초대 링크 복사</button><p id="race-offer-status" role="status" class="hidden"></p><button id="start-race" class="button primary" type="button">대결 시작</button></div><p class="muted">2~4명이 참가할 수 있습니다.</p></div>
         <div id="play-area" class="play-area">
           <section class="board-card card" aria-label="노노그램 퍼즐판">
             <div class="board-top"><div class="timer-stat"><span aria-hidden="true">◷</span><span id="timer" class="clock">00:00</span></div><div class="mini-stat">진행률 <strong id="progress">0%</strong></div></div>
@@ -368,7 +369,7 @@ function initHome(){
   $('play-alone').addEventListener('click',startAlone);
   $('leave-game').addEventListener('click',leaveGame);
   for(const id of ['copy-invite','copy-room-header'])$(id).addEventListener('click',()=>{const url=new URL(location.href);url.searchParams.set('room',roomCode);navigator.clipboard.writeText(url.toString()).then(()=>toast('초대 링크를 복사했어요.')).catch(()=>toast(url.toString()));});
-  $('start-race').addEventListener('click',startRace);
+  $('start-race').addEventListener('click',()=>meta?.quickAccept?void acceptRaceOffer():void startRace());
   $('restart').addEventListener('click',()=>{if(roomCode)toast('멀티플레이에서는 다시 시작할 수 없어요.');else startAlone(puzzle.id);});
   for(const [id,val] of [['tool-fill','1'],['tool-cross','2'],['tool-clear','0']])$(id).addEventListener('click',()=>{tool=val;updateToolButtons();});
   $('board').addEventListener('contextmenu',e=>e.preventDefault());
@@ -395,7 +396,7 @@ function showGame(){
 }
 async function leaveGame(){
   if(mode==='race'&&roomCode&&meta?.status==='playing'&&!finished)window.dispatchEvent(new Event('nono:race-forfeit'));
-  stopRandomWait();
+  stopRandomWait();clearRaceOffer();
   clearListeners();const oldRoom=roomCode,oldSlot=mySlot,metaModeBeforeLeave=meta?.mode,wasPublicHost=publicHosted&&meta?.host===currentId();publicHosted=false;autoStartMatch=false;roomCode=null;mySlot=null;meta=null;players={};raceStates={};raceMoveBoards={};roomBoard=null;finished=false;finishing=false;
   const url=new URL(location.href);url.searchParams.delete('room');history.replaceState({},'',url);
   $('game').classList.add('hidden');$('home-view').classList.remove('hidden');refreshHomepageScores();window.scrollTo({top:0,behavior:'instant'});
@@ -631,7 +632,38 @@ async function quickMatch(){
   finally{busyMatch=false;$('quick-match').disabled=false;}
 }
 // Match the random request itself, not the curated puzzle selected elsewhere.
-let randomWait=null;
+const RACE_ACCEPT_MS=20000;
+let randomWait=null,raceOfferTimer=null;
+function clearRaceOffer(){clearTimeout(raceOfferTimer);raceOfferTimer=null;}
+function renderRaceOffer(){
+  clearRaceOffer();
+  const button=$('start-race'),caption=$('race-offer-status');
+  caption.classList.add('hidden');
+  const quick=mode==='race'&&meta?.status==='lobby'&&meta.quickAccept;
+  $('lobby').classList.toggle('quick-accept',!!quick);
+  $('lobby').querySelector('h2').textContent=quick?'두 사람 모두 수락하면 대결이 시작돼요.':'친구가 입장하면 시작할 수 있어요.';
+  if(!quick)return;
+  const guest=players[0],host=players[1],mine=players[mySlot];
+  const deadline=guest?.joinedAt+RACE_ACCEPT_MS;
+  const left=deadline-serverNow();
+  button.classList.remove('hidden');
+  button.textContent=mine?.acceptedAt?'상대 수락 대기 중…':'수락';
+  button.disabled=!!mine?.acceptedAt||!(left>0);
+  caption.classList.remove('hidden');
+  caption.textContent=left>0?'대결 수락까지 '+Math.ceil(left/1000)+'초':'대결 수락 시간이 끝났어요.';
+  if(host?.acceptedAt&&guest?.acceptedAt){
+    if(meta.host===currentId())void startRace();
+    return;
+  }
+  if(left>0){raceOfferTimer=setTimeout(renderRaceOffer,Math.min(left,1000));return;}
+  if(guest||host){void leaveGame().then(()=>toast('매칭이 종료됐어요. 빠른 매칭으로 다시 찾아 주세요.'));}
+}
+async function acceptRaceOffer(){
+  if(!roomCode||meta?.status!=='lobby'||!meta.quickAccept||$('start-race').disabled)return;
+  const button=$('start-race');button.disabled=true;
+  try{await set(ref(database,`rooms/${roomCode}/players/${mySlot}/acceptedAt`),serverTimestamp());}
+  catch(error){firebaseError(error);renderRaceOffer();}
+}
 function renderRandomWait(){
   const bar=$('random-wait-strip'),wait=randomWait;
   const container=gameIsOpen()?$('game'):$('setup').parentNode;
@@ -641,16 +673,20 @@ function renderRandomWait(){
   bar.classList.toggle('hidden',!wait);
   if(!wait)return;
   const kind=wait.mode==='race'?'대결':'협동';
-  $('random-wait-status').textContent=wait.ready?kind+' 상대를 찾았어요!':kind+' 상대 찾는 중…';
+  if(wait.mode==='coop'&&wait.ready&&!busyMatch&&!busyRoom&&!startingAlone&&!wait.launching&&!wait.joining){
+    queueMicrotask(()=>{if(randomWait===wait&&wait.ready)void enterWaitingMatch();});
+  }
+  $('random-wait-status').textContent=wait.ready?kind+' 상대를 찾았어요!'+(wait.mode==='race'?' · '+Math.max(1,Math.ceil((wait.offerDeadline-serverNow())/1000))+'초':''):kind+' 상대 찾는 중…';
   $('random-wait-play').classList.toggle('hidden',gameIsOpen());
   $('random-wait-play').disabled=!!wait.launching||busyMatch;
-  $('random-wait-join').classList.toggle('hidden',!wait.ready);
+  $('random-wait-join').textContent='수락';
+  $('random-wait-join').classList.toggle('hidden',wait.mode!=='race'||!wait.ready);
   $('random-wait-join').disabled=!!wait.joining||busyMatch;
   $('random-wait-cancel').disabled=!!wait.joining;
 }
 function releaseRandomWait(wait){
   if(randomWait!==wait)return false;
-  randomWait=null;wait.stop?.();clearTimeout(wait.timeout);renderRandomWait();
+  randomWait=null;wait.stop?.();clearTimeout(wait.timeout);clearTimeout(wait.offerTimeout);renderRandomWait();
   return true;
 }
 function stopRandomWait(message){
@@ -673,9 +709,9 @@ async function enterWaitingMatch(){
       wait.ready=false;return;
     }
     releaseRandomWait(wait);
-    if(await enterRoom(wait.code)){
+    if(await enterRoom(wait.code,{acceptQuickRace:wait.mode==='race'})){
       await removePublicListing(wait.code);
-      if(wait.mode==='race'){
+      if(wait.mode==='race'&&!meta?.quickAccept){
         autoStartMatch=true;
         if(Object.keys(players).length>=2){autoStartMatch=false;void startRace();}
       }
@@ -709,10 +745,22 @@ async function playWhileMatching(wait){
 function watchWaitingRoom(code,group,difficulty,p){
   const wait={code,group,difficulty,puzzleId:p.id,mode,uid:currentId(),ready:false};
   randomWait=wait;
-  wait.timeout=setTimeout(()=>{if(randomWait===wait&&!wait.joining)stopRandomWait('매칭이 끝났어요. 싱글은 계속 풀 수 있어요.');},300000);
+  const endSearch=()=>{if(randomWait!==wait)return;if(wait.ready||wait.joining)wait.timeout=setTimeout(endSearch,1000);
+    else stopRandomWait('매칭이 끝났어요. 싱글은 계속 풀 수 있어요.');};
+  wait.timeout=setTimeout(endSearch,300000);
   wait.stop=onValue(ref(database,'rooms/'+code+'/players'),snapshot=>{
     if(randomWait!==wait)return;
-    wait.ready=Object.values(snapshot.val()||{}).some(player=>player?.uid&&player.uid!==wait.uid);
+    const members=snapshot.val()||{};
+    clearTimeout(wait.offerTimeout);
+    wait.offerDeadline=(members[0]?.joinedAt||0)+RACE_ACCEPT_MS;
+    if(wait.mode==='race'&&members[0]?.uid&&wait.offerDeadline>serverNow()){
+      const refresh=()=>{
+        if(randomWait!==wait)return;
+        wait.ready=wait.offerDeadline>serverNow();renderRandomWait();
+        if(wait.ready)wait.offerTimeout=setTimeout(refresh,Math.min(1000,wait.offerDeadline-serverNow()));
+      };
+      refresh();
+    }else wait.ready=wait.mode==='coop'&&Object.values(members).some(player=>player?.uid&&player.uid!==wait.uid);
     renderRandomWait();
   },()=>{if(randomWait===wait)stopRandomWait('매칭 연결을 잃었어요.');});
   renderRandomWait();
@@ -774,7 +822,7 @@ async function createRoom(options={}){if(busyRoom)return;if(!onlineReady()){toas
   const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';for(const value of crypto.getRandomValues(new Uint8Array(6)))code+=chars[value%chars.length];
   const randomSpec=requested.generated?{version:requested.designVersion||1,size:requested.size,seed:requested.seed,difficulty:requested.difficulty}:null;
   if(requested.generated&&!window.NONO_RANDOM_PUZZLES?.validSpec(randomSpec))throw Error('랜덤 퍼즐 생성 정보가 없어요. 새로 생성해 주세요.');
-  const metaData={host:currentId(),mode,puzzleId:requested.id,size:requested.size,status:mode==='race'?'lobby':'playing',createdAt:serverTimestamp(),startedAt:mode==='coop'?serverTimestamp():0,format:2,...(randomSpec?{randomSpec}:{}),...(randomSpec&&options.requireUnseen===true?{randomFresh:true}:{})};
+  const metaData={host:currentId(),mode,puzzleId:requested.id,size:requested.size,status:mode==='race'?'lobby':'playing',createdAt:serverTimestamp(),startedAt:mode==='coop'?serverTimestamp():0,format:2,...(randomSpec?{randomSpec}:{}),...(randomSpec&&options.requireUnseen===true?{randomFresh:true}:{}),...(mode==='race'&&options.waiting?{quickAccept:true}:{})};
   const result=await runTransaction(ref(database,`rooms/${code}/meta`),current=>current?undefined:metaData);
   if(!result.committed)throw new Error('방 코드가 겹쳤어요. 다시 만들어 주세요.');
   if(randomSpec){
@@ -863,10 +911,10 @@ async function enterRoom(code,options={}){if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){
       if(!admission.committed){toast('협동 방에 참가할 수 없어요.');return false;}
     }
     if(claimed===undefined){
-      for(const slot of ['0','1','2','3']){
+      for(const slot of info.quickAccept?[info.host===currentId()?'1':'0']:['0','1','2','3']){
         if(members[slot])continue;
         const target=ref(database,`rooms/${code}/players/${slot}`);
-        try{const result=await runTransaction(target,current=>current?undefined:{uid:currentId(),name:nickname(),joinedAt:serverTimestamp()});if(result.committed){claimed=slot;break;}}catch(e){if(e.code!=='PERMISSION_DENIED')throw e;}
+        try{const result=await runTransaction(target,current=>current?undefined:{uid:currentId(),name:nickname(),joinedAt:serverTimestamp(),...(info.quickAccept&&options.acceptQuickRace?{acceptedAt:serverTimestamp()}:{})});if(result.committed){claimed=slot;break;}}catch(e){if(e.code!=='PERMISSION_DENIED')throw e;}
       }
     }
     if(claimed===undefined){if(!match)toast('방이 가득 찼거나 이미 시작된 대결이에요.');return;}
@@ -879,8 +927,8 @@ async function enterRoom(code,options={}){if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){
     if(info.mode==='race')saveRaceResume(code,info.puzzleId,false);
     clearListeners();roomCode=code;mode=info.mode;puzzle=p;meta=info;board=emptyBoard(p);startedAt=info.startedAt||0;finishedAt=0;finished=false;selected=0;changes=0;finishing=false;raceStates={};raceMoveBoards={};$('puzzle').value=puzzle.id;setMode(mode);showGame();
     const url=new URL(location.href);url.searchParams.set('room',code);history.replaceState({},'',url);
-    unsubscribe.push(onValue(ref(database,`rooms/${code}/meta`),s=>{meta=s.val();if(!meta)return;if(meta.mode==='race'){const lobby=meta.status==='lobby';$('lobby').classList.toggle('hidden',!lobby);$('play-area').classList.toggle('hidden',lobby);$('lobby-code').textContent=`방 코드 ${code}`;$('start-race').classList.toggle('hidden',currentId()!==meta.host);if(!lobby&&!startingRace)ensureRaceState().catch(firebaseError);}else{$('lobby').classList.add('hidden');$('play-area').classList.remove('hidden');}tick();},firebaseError));
-    unsubscribe.push(onValue(ref(database,`rooms/${code}/players`),s=>{players=Object.fromEntries(Object.entries(s.val()||{}).filter(([,p])=>p));$('lobby-players').innerHTML=`<div class="lobby-list">${Object.values(players).map(p=>`<span class="player-pill">${escapeHTML(p.name)}</span>`).join('')}</div>`;renderLive();if(autoStartMatch&&mode==='race'&&meta?.status==='lobby'&&meta.host===currentId()&&Object.keys(players).length>=2){autoStartMatch=false;startRace();}},firebaseError));
+    unsubscribe.push(onValue(ref(database,`rooms/${code}/meta`),s=>{meta=s.val();if(!meta)return;if(meta.mode==='race'){const lobby=meta.status==='lobby';$('lobby').classList.toggle('hidden',!lobby);$('play-area').classList.toggle('hidden',lobby);$('lobby-code').textContent=`방 코드 ${code}`;$('start-race').classList.toggle('hidden',currentId()!==meta.host);$('start-race').disabled=false;$('start-race').textContent='대결 시작';renderRaceOffer();if(!lobby&&!startingRace)ensureRaceState().catch(firebaseError);}else{$('lobby').classList.add('hidden');$('play-area').classList.remove('hidden');}tick();},firebaseError));
+    unsubscribe.push(onValue(ref(database,`rooms/${code}/players`),s=>{players=Object.fromEntries(Object.entries(s.val()||{}).filter(([,p])=>p));$('lobby-players').innerHTML=`<div class="lobby-list">${Object.values(players).map(p=>`<span class="player-pill">${escapeHTML(p.name)}</span>`).join('')}</div>`;renderLive();if(meta?.quickAccept)renderRaceOffer();if(autoStartMatch&&mode==='race'&&meta?.status==='lobby'&&meta.host===currentId()&&Object.keys(players).length>=2){autoStartMatch=false;startRace();}},firebaseError));
     if(mode==='race'){
       if(match&&info.host!==currentId()&&!Object.values(members).some(player=>player?.uid===info.host)){
         // A waiting solo player may cancel after we reserve a slot but before
