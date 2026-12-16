@@ -216,9 +216,11 @@ function canAcceptRandom(request,requestedGroup,requestedLevel,requestedMode,req
   return request===state.randomRequest&&state.view==='random'&&neon()&&!gameIsOpen()&&!startingAlone&&!busyRoom&&!busyMatch&&
     requestedGroup===state.group&&requestedLevel===state.level&&requestedMode===mode()&&requestedIntent===state.roomIntentRevision;
 }
+let launcherRevision=0;
 function render(autoSelect=false){
   fixThemeNavigation();
   if(!neon()||gameIsOpen()||startingAlone||busyRoom||busyMatch)return;
+  const revision=++launcherRevision;
   const modeChanged=state.lastMode!==mode();
   const joining=renderRoomIntent();
   const m=mode();
@@ -259,11 +261,14 @@ function render(autoSelect=false){
   pointText.textContent=points===null?'보상 미정':'완료 +'+points+' P';
   filterText.replaceChildren(document.createTextNode(group.name),' · ',document.createTextNode(state.level));
   randomSummary.replaceChildren(document.createTextNode(group.name),' · ',document.createTextNode(state.level));
-  randomSlot.replaceChildren();
+  const randomActions=document.createDocumentFragment();
   const choices=allowed.filter(eligible);
   const chosen=choices.find(p=>p.id===picker.value);
   // Only an intentional filter/mode change may pick a different candidate.
   if(!chosen&&choices.length&&(autoSelect||modeChanged))selectPuzzle(choices[0]);
+  // A picker listener may have synchronously rendered a newer selection.
+  // Never append stale actions to that render, even if the mode is unchanged.
+  if(revision!==launcherRevision)return;
   puzzleRow.replaceChildren();
   choices.forEach((p,i)=>{
     const number=String(i+1).padStart(2,'0');
@@ -317,7 +322,7 @@ function render(autoSelect=false){
     });
     make.classList.add('nono-apple-random-generate');
     make.textContent=mode()==='practice'?'새 랜덤 퍼즐 만들기':window.NONO_COOP_PREVIEW?'직접 방 만들기':'랜덤 퍼즐로 방 만들기';
-    randomSlot.append(make);
+    randomActions.append(make);
     if(m==='race'||m==='coop'){
       const match=makeButton(window.NONO_COOP_PREVIEW?'빠른 매칭':'⚡ 빠른 매칭',false,false,async()=>{
         if(busyMatch||busyRoom)return;
@@ -333,9 +338,10 @@ function render(autoSelect=false){
       if(window.NONO_COOP_PREVIEW){
         quickSlot.append(match);
         quickSlot.hidden=false;
-      }else randomSlot.append(match);
+      }else randomActions.append(match);
     }
   }
+  randomSlot.replaceChildren(randomActions);
   if(!choices.length){
     const msg=document.createElement('p');msg.className='nono-apple-empty';
     msg.textContent=mode()!=='record'?'이 조건의 등록된 퍼즐이 없습니다. 랜덤 생성 탭에서 새 퍼즐을 만들 수 있어요.':'이 조건의 퍼즐은 아직 준비 중이에요.';
