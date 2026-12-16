@@ -61,10 +61,14 @@ export async function proveUnique(puzzle,reference,{maxMs=4000,createSolver=()=>
     return {status:'unknown',reason:'sat_error',detail:String(error?.message||error).slice(0,120)};
   }finally{try{solver?.dispose();}catch{}}
 }
-export async function attempt({size,difficulty,seed=randomSeed(),logicMs=1500,proofMs=4000,
+export async function attempt({size,difficulty,seed,logicMs=1500,proofMs=4000,
   solveLogic=adaptive.solve,certify=proveUnique}={}){
-  const spec=puzzleSpec(size,difficulty,seed);
-  const puzzle=random.fromSpec(spec),reference=random.answerFor(spec);
+  // Explicit seeds remain exact for reproducible tests and replay.
+  const selected=seed===undefined
+    ?random.preferredClueSpec(puzzleSpec(size,difficulty,randomSeed()),randomSeed)
+    :null;
+  const spec=puzzleSpec(size,difficulty,selected?.seed??seed);
+  const puzzle=selected||random.fromSpec(spec),reference=random.answerFor(spec);
   const logic=solveLogic(puzzle,{maxMs:logicMs,captureTrace:false});
   const grade=classify(size,logic);
   if(!grade)return {status:'rejected',reason:'logic_unknown_or_invalid',spec,
