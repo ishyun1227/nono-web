@@ -31,6 +31,15 @@ function pickUnseen(candidates,completed,random=Math.random){
   const index=Math.min(options.length-1,Math.max(0,Math.floor(roll*options.length)));
   return options[index];
 }
+function pickPreferred(candidates,blocked,api){
+  if(typeof api.preferClueCandidate!=='function')return pickUnseen(candidates,blocked);
+  const excluded=Object.assign(Object.create(null),blocked);
+  return api.preferClueCandidate(()=>{
+    const next=pickUnseen(candidates,excluded);
+    if(next)excluded[next.id]=true;
+    return next;
+  });
+}
 function verifiedLocal(puzzle,sizes,difficulty,api){
   return !!puzzle&&puzzle.verified===true&&puzzle.designVersion===6&&
     sizes.includes(puzzle.size)&&puzzle.difficulty===difficulty&&
@@ -121,11 +130,11 @@ async function choose({group,difficulty,localPuzzles=[],excludeIds=[]}={}){
   };
   // Do not delay gameplay for the scheduled refill request.
   void requestRestockIfLow(cloud,sizes,difficulty,done);
-  const bank=pickUnseen(cloud,blocked);
+  const bank=pickPreferred(cloud,blocked,api);
   if(bank)return {puzzle:bank,source:'bank',syncStatus:synced};
   const local=(localPuzzles.length?localPuzzles:api.restore())
     .filter(p=>verifiedLocal(p,sizes,difficulty,api));
-  const cached=pickUnseen(local,blocked);
+  const cached=pickPreferred(local,blocked,api);
   if(cached)return {puzzle:cached,source:'local',syncStatus:synced};
   // Entire group is exhausted for THIS player, not for other users.
   // Fresh candidate must independently pass CaDiCaL blocked-reference UNSAT.
