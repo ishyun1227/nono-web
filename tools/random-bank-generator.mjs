@@ -68,7 +68,7 @@ export async function attempt({size,difficulty,seed,logicMs=1500,proofMs=4000,
     ?random.preferredClueSpec(puzzleSpec(size,difficulty,randomSeed()),randomSeed)
     :null;
   const spec=puzzleSpec(size,difficulty,selected?.seed??seed);
-  const puzzle=selected||random.fromSpec(spec),reference=random.answerFor(spec);
+  const puzzle=random.fromSpec(spec),reference=random.answerFor(spec);
   const logic=solveLogic(puzzle,{maxMs:logicMs,captureTrace:false});
   const grade=classify(size,logic);
   if(!grade)return {status:'rejected',reason:'logic_unknown_or_invalid',spec,
